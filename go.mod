@@ -9,6 +9,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/ssh v0.4.3
 	charm.land/wish/v2 v2.0.6
+	github.com/tetratelabs/wazero v1.12.0
 )
 
 require (
