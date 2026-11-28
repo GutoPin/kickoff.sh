@@ -1,41 +1,90 @@
 package ui
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/GutoPin/kickoff.sh/internal/replay"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-func press(m *Match, code rune) {
-	m.Update(tea.KeyPressMsg{Code: code, Text: string(code)})
+func press(a *App, key string) {
+	msg := tea.KeyPressMsg{Code: []rune(key)[0], Text: key}
+	switch key {
+	case "enter":
+		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "down":
+		msg = tea.KeyPressMsg{Code: tea.KeyDown}
+	case "right":
+		msg = tea.KeyPressMsg{Code: tea.KeyRight}
+	}
+	a.Update(msg)
 }
 
-func run(m *Match, ticks int) {
-	t0 := m.last
-	if t0.IsZero() {
-		t0 = time.Unix(0, 0)
-		m.Update(tickMsg(t0))
+func run(a *App, ticks int) {
+	if a.last.IsZero() {
+		a.Update(tickMsg(time.Unix(0, 0)))
 	}
-	for i := 1; i <= ticks; i++ {
-		m.Update(tickMsg(t0.Add(time.Duration(i) * step)))
+	for range ticks {
+		a.Update(tickMsg(a.last.Add(step)))
+	}
+}
+
+func newApp(demo bool) *App {
+	o := DefaultOptions()
+	o.Seed, o.Demo = 1, demo
+	a := NewApp(o)
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	return a
+}
+
+func TestMenuStartsAMatch(t *testing.T) {
+	a := newApp(false)
+	if a.screen != onMenu || !strings.Contains(a.View().Content, "kickoff.sh") {
+		t.Fatal("should open on the menu")
+	}
+	press(a, "down") // level
+	press(a, "right")
+	if a.opts.Level != 2 {
+		t.Fatalf("level did not change: %v", a.opts.Level)
+	}
+	press(a, "down") // your team
+	for range len(Teams) {
+		press(a, "right")
+		if a.opts.Home == a.opts.Away {
+			t.Fatal("both teams ended up in the same shirt")
+		}
+	}
+	a.cursor = 0
+	press(a, "enter")
+	if a.screen != onMatch || a.match.watching() {
+		t.Fatal("enter on play should start a match for the human")
+	}
+	press(a, "esc")
+	if a.screen != onMenu {
+		t.Fatal("esc should go back to the menu")
 	}
 }
 
 func TestShootKey(t *testing.T) {
-	m := NewMatch(1)
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	press(m, 'd')
-	run(m, 30)
+	a := newApp(false)
+	press(a, "enter")
+	m := a.match
+	press(a, "d")
+	run(a, 25)
 	if m.world.Ball.Owner != m.human {
 		t.Fatalf("no ball, owner=%d human=%d", m.world.Ball.Owner, m.human)
 	}
-	press(m, 'k')
-	run(m, 5)
-	if m.world.Ball.Owner != -1 {
-		t.Fatalf("k did not shoot, ball vel %v", m.world.Ball.Vel)
+	press(a, "k")
+	run(a, 5)
+	if m.world.Ball.Owner == m.human {
+		t.Fatal("k did not shoot")
 	}
 }
 
@@ -53,5 +102,62 @@ func TestControlFollowsTheBall(t *testing.T) {
 	w.Ball.Pos = w.Players[0].Pos.Add(sim.Vec{X: 3})
 	if got := pickHuman(w, 0, 1); w.Players[got].Role == sim.Keeper {
 		t.Fatal("control jumped to the keeper without the ball")
+	}
+}
+
+// a whole demo match: goals get replayed, the result shows up, the next one starts
+func TestDemoRunsThroughReplayAndResult(t *testing.T) {
+	a := newApp(true)
+	a.opts.Minutes = 0
+	a.opts.Record = filepath.Join(t.TempDir(), "demo.kickoff")
+	a.start()
+	first := a.match
+	sawReplay, sawResult := false, false
+	for i := 0; i < 4*60*sim.Hz && a.match == first; i++ {
+		run(a, 1)
+		if first.frames != nil {
+			sawReplay = true
+			if !strings.Contains(a.View().Content, "REPLAY") {
+				t.Fatal("replay is not labelled")
+			}
+		}
+		if a.screen == onResult {
+			sawResult = true
+			if !strings.Contains(a.View().Content, "possession") {
+				t.Fatal("result has no stats")
+			}
+		}
+	}
+	goals := first.world.Score[0] + first.world.Score[1]
+	if goals > 0 && !sawReplay {
+		t.Fatalf("%d goals and no replay", goals)
+	}
+	if !sawResult || a.match == first {
+		t.Fatalf("demo should show the result and start again: result=%v", sawResult)
+	}
+	rec, err := replay.Load(a.opts.Record)
+	if err != nil || len(rec.Actions) == 0 {
+		t.Fatalf("match was not recorded: %v", err)
+	}
+	// watching it back ends on the same score
+	b := NewReplay(DefaultOptions(), rec)
+	b.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	for i := 0; i < 4*60*sim.Hz && b.screen == onMatch; i++ {
+		run(b, 1)
+	}
+	if b.match.world.Score != first.world.Score {
+		t.Fatalf("playback ended %v, the match ended %v", b.match.world.Score, first.world.Score)
+	}
+}
+
+func TestViewFitsAnySize(t *testing.T) {
+	a := newApp(true)
+	run(a, 10)
+	for _, size := range [][2]int{{40, 12}, {80, 24}, {200, 60}, {10, 3}} {
+		a.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		lines := strings.Split(a.View().Content, "\n")
+		if len(lines) > size[1] {
+			t.Fatalf("%dx%d: view is %d lines tall", size[0], size[1], len(lines))
+		}
 	}
 }

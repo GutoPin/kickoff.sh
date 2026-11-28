@@ -11,11 +11,31 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/GutoPin/kickoff.sh/internal/ai"
+	"github.com/GutoPin/kickoff.sh/internal/narrate"
+	"github.com/GutoPin/kickoff.sh/internal/replay"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 	"github.com/GutoPin/kickoff.sh/internal/ui"
 )
 
 const version = "0.1.0"
+
+const usage = `kickoff is five a side football in the terminal.
+
+Usage:
+  kickoff                 menu, then a match against the cpu
+  kickoff --demo          cpu against cpu, until you leave
+  kickoff replay FILE     watch a match saved with --record
+  kickoff sim             play matches without a screen and print the stats
+
+Flags:
+  --level L      easy, normal or hard (default normal)
+  --lang L       commentary in en, es or pt (default from $LANG)
+  --seed N       play this exact match again
+  --record FILE  save the match when it ends
+  --version
+
+sim flags: --matches N --seed N --home L --away L --minutes N
+`
 
 // headless matches, cpu against cpu, to tune the ai with numbers
 func runSim(args []string) error {
@@ -71,24 +91,60 @@ func runSim(args []string) error {
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "sim" {
 		if err := runSim(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "kickoff:", err)
-			os.Exit(1)
+			fail(err)
 		}
 		return
 	}
-	seed := flag.Uint64("seed", 0, "match seed, 0 picks one from the clock")
-	showVersion := flag.Bool("version", false, "print the version")
+	if len(os.Args) > 1 && os.Args[1] == "replay" {
+		if len(os.Args) != 3 {
+			fail(fmt.Errorf("usage: kickoff replay FILE"))
+		}
+		rec, err := replay.Load(os.Args[2])
+		if err != nil {
+			fail(err)
+		}
+		o := ui.DefaultOptions()
+		o.Lang = narrate.SystemLang()
+		run(ui.NewReplay(o, rec))
+		return
+	}
+
+	o := ui.DefaultOptions()
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	flag.Uint64Var(&o.Seed, "seed", 0, "")
+	flag.BoolVar(&o.Demo, "demo", false, "")
+	flag.StringVar(&o.Record, "record", "", "")
+	lang := flag.String("lang", narrate.SystemLang(), "")
+	level := flag.String("level", "normal", "")
+	showVersion := flag.Bool("version", false, "")
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Println("kickoff", version)
 		return
 	}
-	if *seed == 0 {
-		*seed = uint64(time.Now().UnixNano())
+	lv := slices.Index(ai.Levels, *level)
+	if lv < 0 || !slices.Contains(narrate.Langs, *lang) || flag.NArg() > 0 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
 	}
-	if _, err := tea.NewProgram(ui.NewMatch(*seed)).Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "kickoff:", err)
-		os.Exit(1)
+	o.Level, o.Lang = ai.Level(lv), *lang
+	if o.Seed == 0 {
+		o.Seed = uint64(time.Now().UnixNano())
 	}
+	run(ui.NewApp(o))
+}
+
+func run(app *ui.App) {
+	if _, err := tea.NewProgram(app).Run(); err != nil {
+		fail(err)
+	}
+	if app.Err != nil {
+		fail(app.Err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "kickoff:", err)
+	os.Exit(1)
 }

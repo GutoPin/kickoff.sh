@@ -66,7 +66,7 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip int) {
 				// keepers are sharp at every level, shooters make the difference
 				c.next[i] = w.Tick + 3
 			}
-			c.last[i] = c.decide(w, i)
+			c.last[i] = c.decide(w, i, skip)
 			acts[i] = c.last[i]
 			continue
 		}
@@ -75,7 +75,7 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip int) {
 	}
 }
 
-func (c *Controller) decide(w *sim.World, i int) sim.Action {
+func (c *Controller) decide(w *sim.World, i, skip int) sim.Action {
 	me := &w.Players[i]
 	owner := w.Ball.Owner
 	ours := owner >= 0 && w.Players[owner].Team == c.team
@@ -86,10 +86,27 @@ func (c *Controller) decide(w *sim.World, i int) sim.Action {
 		return c.onBall(w, i)
 	case me.Role == sim.Keeper:
 		return c.keep(w, i)
-	case !ours && w.Nearest(c.team, ballAhead(w, 12), true) == i:
+	case !ours && c.presser(w, skip) == i:
 		return c.press(w, i)
 	}
 	return c.arrive(w, i, c.spot(w, i, ours))
+}
+
+// presser is the outfield player nearest the ball. the human's player
+// doesn't count, so somebody still closes down when the human is elsewhere.
+func (c *Controller) presser(w *sim.World, skip int) int {
+	to := ballAhead(w, 12)
+	best, bestD := -1, 0.0
+	for i := range w.Players {
+		p := &w.Players[i]
+		if p.Team != c.team || p.Role == sim.Keeper || i == skip {
+			continue
+		}
+		if d := p.Pos.Dist(to); best < 0 || d < bestD {
+			best, bestD = i, d
+		}
+	}
+	return best
 }
 
 // where the ball will be in a few ticks, roughly
