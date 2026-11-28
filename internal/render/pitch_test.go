@@ -34,3 +34,11 @@ func TestPitchKeepsItsShape(t *testing.T) {
 		t.Fatalf("pitch should be centred vertically: scale=%v offY=%v", f.scale, f.offY)
 	}
 }
+
+func BenchmarkPitch(b *testing.B) {
+	w := sim.NewMatch(1)
+	f := Fit(120, 40)
+	for b.Loop() {
+		Pitch(w, f, Default, 0)
+	}
+}

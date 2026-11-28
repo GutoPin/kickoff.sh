@@ -40,3 +40,16 @@ func TestHardBeatsEasy(t *testing.T) {
 		t.Fatalf("hard scored %d, easy %d", hard, easy)
 	}
 }
+
+// one tick of a full match: both teams think, then the sim steps
+func BenchmarkTick(b *testing.B) {
+	w := sim.NewMatch(1)
+	w.Length = 1 << 30
+	home, away := New(0, Normal, 1), New(1, Normal, 1)
+	acts := make([]sim.Action, len(w.Players))
+	for b.Loop() {
+		home.Act(w, acts, -1)
+		away.Act(w, acts, -1)
+		w.Step(acts)
+	}
+}
