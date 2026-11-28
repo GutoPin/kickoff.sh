@@ -1,10 +1,5 @@
-// package input turns key events into sim actions.
-//
-// most terminals only send presses: one on the way down, a pause, then
-// repeats while the key is held. so without release events a direction stays
-// on for a while after each press and every repeat renews it. when the
-// terminal can report releases (kitty keyboard protocol) keys are simply held
-// until let go.
+// package input turns key events into sim actions. most terminals never send
+// key releases, so a press keeps a direction on for a while and repeats renew it.
 package input
 
 import "github.com/GutoPin/kickoff.sh/internal/sim"
@@ -44,26 +39,36 @@ type State struct {
 	pass, shoot, sprint bool
 }
 
-// usereleases switches to release events. call it when the terminal confirms
-// it supports them.
+// switch to real releases once the terminal confirms it sends them
 func (s *State) UseReleases() { s.release = true }
 
-// releases reports whether release events are in use.
 func (s *State) Releases() bool { return s.release }
 
-// press handles a key going down, or a repeat. now is the current sim tick.
+// now is the current sim tick
 func (s *State) Press(key string, now int) {
 	switch key {
 	case "j":
 		s.pass = true
-		return
 	case "k":
 		s.shoot = true
-		return
 	case "space", " ":
 		s.sprint = true
+	default:
+		s.move(key, now)
 		return
 	}
+	// the os stops repeating a held key once another goes down, so keep
+	// running a little longer instead of stopping mid sprint
+	if !s.release {
+		for d, u := range s.until {
+			if u > now {
+				s.until[d] = max(u, now+FirstHold)
+			}
+		}
+	}
+}
+
+func (s *State) move(key string, now int) {
 	d, ok := dirs[key]
 	if !ok {
 		return

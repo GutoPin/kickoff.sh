@@ -68,3 +68,19 @@ func TestButtonsFireOnce(t *testing.T) {
 		t.Fatal("shot twice")
 	}
 }
+
+func TestActionKeyDoesNotStopTheRun(t *testing.T) {
+	var s State
+	s.Press("d", 0)
+	for now := 30; now <= 100; now += 2 {
+		s.Press("d", now)
+	}
+	// space goes down: the terminal stops repeating d from here on
+	s.Press("space", 101)
+	if a := s.Action(101 + FirstHold - 1); a.Move.X != 1 {
+		t.Fatalf("should still be running, got %v", a.Move)
+	}
+	if a := s.Action(101 + FirstHold); a.Move.X != 0 {
+		t.Fatalf("should have stopped, got %v", a.Move)
+	}
+}

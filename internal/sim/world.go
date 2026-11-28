@@ -30,12 +30,16 @@ const (
 	sprintRest  = 180
 
 	reach      = 1.9 // centre distance at which a player can take the ball
-	controlMax = 0.9 // a ball faster than this, relative to the player, gets away
+	controlMax = 1.3 // a ball faster than this, relative to the player, gets away
 	dribbleGap = 1.5
+	kickBuffer = 8   // ticks a kick press waits for the ball
+	looseReach = 2.5 // a loose ball this close can be kicked first time
 
-	shotSpeed = 1.6
-	passSpeed = 0.8
-	kickRest  = 18 // ticks before the kicker can touch the ball again
+	// both have to clearly outrun a sprinting kicker, or he runs straight
+	// back onto the ball and the kick looks like it never happened
+	shotSpeed = 2.0
+	passSpeed = 1.2
+	kickRest  = 24 // ticks before the kicker can touch the ball again
 
 	friction = 0.985
 	bounce   = 0.7
@@ -57,6 +61,10 @@ type Player struct {
 	sprint int // ticks of sprint left
 	rest   int // ticks until sprint is ready
 	noKick int // ticks until the ball can be touched again
+
+	// a kick pressed a moment before reaching the ball still happens
+	kickWait int
+	kickShot bool
 }
 
 // sprinting reports whether the player is mid sprint.
@@ -144,15 +152,26 @@ func (w *World) movePlayer(i int, a Action) {
 	p.Pos.X = clamp(p.Pos.X, PlayerRadius, W-PlayerRadius)
 	p.Pos.Y = clamp(p.Pos.Y, PlayerRadius, H-PlayerRadius)
 
-	if w.Ball.Owner == i && (a.Shoot || a.Pass) {
-		speed := passSpeed
-		if a.Shoot {
-			speed = shotSpeed
-		}
-		w.Ball.Vel = p.Facing.Scale(speed).Add(p.Vel.Scale(0.3))
-		w.Ball.Owner = -1
-		p.noKick = kickRest
+	if a.Shoot || a.Pass {
+		p.kickWait, p.kickShot = kickBuffer, a.Shoot
 	}
+	if p.kickWait == 0 {
+		return
+	}
+	p.kickWait--
+	b := &w.Ball
+	loose := b.Owner < 0 && p.noKick == 0 && p.Pos.Dist(b.Pos) < looseReach
+	if b.Owner != i && !loose {
+		return
+	}
+	speed := passSpeed
+	if p.kickShot {
+		speed = shotSpeed
+	}
+	b.Vel = p.Facing.Scale(speed).Add(p.Vel.Scale(0.3))
+	b.Owner = -1
+	p.noKick = kickRest
+	p.kickWait = 0
 }
 
 func (w *World) moveBall() {

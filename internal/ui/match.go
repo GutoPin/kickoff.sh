@@ -91,6 +91,10 @@ func (m *Match) View() tea.View {
 	if m.cols == 0 {
 		return v
 	}
+	if m.cols < 20 || m.rows < 6 {
+		v.SetContent(hud.Render("terminal too small"))
+		return v
+	}
 
 	secs := m.world.Tick / sim.Hz
 	top := bold.Render(fmt.Sprintf(" %02d:%02d", secs/60, secs%60))

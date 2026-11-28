@@ -1,8 +1,5 @@
-// package render draws a world as terminal text.
-//
-// each cell is a ▀ with its own foreground (top half) and background (bottom
-// half), so a cell holds two square-ish pixels and the pitch gets twice the
-// vertical resolution of plain characters.
+// package render draws a world with ▀ cells: the foreground is the top pixel
+// and the background the bottom one, so rows count twice.
 package render
 
 import (
