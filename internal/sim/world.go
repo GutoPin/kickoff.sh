@@ -33,8 +33,8 @@ const (
 
 	reach         = 1.9 // centre distance at which a player can take the ball
 	controlMax    = 1.6 // a ball faster than this, relative to the player, bounces off
-	keeperReach   = 2.4
-	keeperControl = 2.0
+	keeperReach   = 3.0
+	keeperControl = 2.4
 	deflect       = 0.45 // speed kept by a ball that hits a body
 	dribbleGap    = 1.5
 	kickBuffer    = 8   // ticks a kick press waits for the ball

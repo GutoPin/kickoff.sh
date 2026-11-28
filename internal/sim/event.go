@@ -6,6 +6,7 @@ const (
 	Kickoff EventKind = iota
 	Pass
 	Shot
+	Clearance
 	Goal
 	Post
 	Tackle

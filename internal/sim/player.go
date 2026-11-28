@@ -95,8 +95,13 @@ func (w *World) kick(i int) {
 	var vel Vec
 	kind := Pass
 	if p.kickShot {
-		kind = Shot
-		vel = w.aimShot(p).Scale(shotSpeed)
+		// a hard kick that isn't at the other goal is a clearance, not a shot
+		dir, onGoal := w.aimShot(p)
+		kind = Clearance
+		if onGoal && dir.X*Attack(p.Team) > 0 {
+			kind = Shot
+		}
+		vel = dir.Scale(shotSpeed)
 	} else {
 		vel = w.aimPass(i)
 	}
@@ -135,10 +140,10 @@ func (w *World) aimPass(i int) Vec {
 
 // a shot that is heading roughly for a goal gets pulled inside the posts,
 // since eight directions are not enough to aim with.
-func (w *World) aimShot(p *Player) Vec {
+func (w *World) aimShot(p *Player) (Vec, bool) {
 	f := p.Facing
 	if math.Abs(f.X) < 0.3 {
-		return f
+		return f, false
 	}
 	gx := 0.0
 	if f.X > 0 {
@@ -147,8 +152,8 @@ func (w *World) aimShot(p *Player) Vec {
 	t := (gx - p.Pos.X) / f.X
 	y := p.Pos.Y + float64(f.Y*t)
 	if t > aimRange || math.Abs(y-H/2) > GoalHalf+8 {
-		return f
+		return f, false
 	}
 	y = clamp(y, H/2-GoalHalf+1.5, H/2+GoalHalf-1.5)
-	return Vec{gx, y}.Sub(w.Ball.Pos).Norm()
+	return Vec{gx, y}.Sub(w.Ball.Pos).Norm(), true
 }
