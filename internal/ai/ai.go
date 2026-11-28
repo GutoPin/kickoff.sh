@@ -5,6 +5,7 @@ package ai
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
@@ -48,15 +49,15 @@ func New(team int, level Level, seed uint64) *Controller {
 	return &Controller{team: team, skill: skills[level], rng: rand.New(rand.NewPCG(seed, uint64(team)+1))}
 }
 
-// fill in acts for every player of the team except skip, which a human is
-// driving. -1 drives them all.
-func (c *Controller) Act(w *sim.World, acts []sim.Action, skip int) {
+// fill in acts for every player of the team, except the ones in skip that
+// humans are driving.
+func (c *Controller) Act(w *sim.World, acts []sim.Action, skip ...int) {
 	if len(c.last) != len(w.Players) {
 		c.last = make([]sim.Action, len(w.Players))
 		c.next = make([]int, len(w.Players))
 	}
 	for i := range w.Players {
-		if w.Players[i].Team != c.team || i == skip {
+		if w.Players[i].Team != c.team || slices.Contains(skip, i) {
 			continue
 		}
 		if w.Tick >= c.next[i] {
@@ -75,7 +76,7 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip int) {
 	}
 }
 
-func (c *Controller) decide(w *sim.World, i, skip int) sim.Action {
+func (c *Controller) decide(w *sim.World, i int, skip []int) sim.Action {
 	me := &w.Players[i]
 	owner := w.Ball.Owner
 	ours := owner >= 0 && w.Players[owner].Team == c.team
@@ -92,14 +93,14 @@ func (c *Controller) decide(w *sim.World, i, skip int) sim.Action {
 	return c.arrive(w, i, c.spot(w, i, ours))
 }
 
-// the outfield player nearest the ball. the human's player
-// doesn't count, so somebody still closes down when the human is elsewhere.
-func (c *Controller) presser(w *sim.World, skip int) int {
+// the outfield player nearest the ball. players driven by humans don't
+// count, so somebody still closes down when the human is elsewhere.
+func (c *Controller) presser(w *sim.World, skip []int) int {
 	to := ballAhead(w, 12)
 	best, bestD := -1, 0.0
 	for i := range w.Players {
 		p := &w.Players[i]
-		if p.Team != c.team || p.Role == sim.Keeper || i == skip {
+		if p.Team != c.team || p.Role == sim.Keeper || slices.Contains(skip, i) {
 			continue
 		}
 		if d := p.Pos.Dist(to); best < 0 || d < bestD {
@@ -319,8 +320,8 @@ func Play(seed uint64, home, away Level, length int) *sim.World {
 	a, b := New(0, home, seed), New(1, away, seed)
 	acts := make([]sim.Action, len(w.Players))
 	for w.Phase != sim.FullTime {
-		a.Act(w, acts, -1)
-		b.Act(w, acts, -1)
+		a.Act(w, acts)
+		b.Act(w, acts)
 		w.Step(acts)
 	}
 	return w

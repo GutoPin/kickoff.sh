@@ -3,6 +3,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,8 +32,7 @@ type Match struct {
 	opts  Options
 	world *sim.World
 	theme render.Theme
-	keys  input.State
-	human int // player under the keys, -1 when nobody plays
+	seats []*Seat
 	ctl   [2]*ai.Controller
 
 	rec      *replay.Recording
@@ -49,33 +49,96 @@ type Match struct {
 	over      int // ticks since full time
 }
 
+// a seat is one human: a set of keys and the player they drive right now
+type Seat struct {
+	Team   int
+	Keys   input.State
+	player int
+}
+
+// local play: one human on the home team, unless it's a demo
 func NewMatch(o Options) *Match {
-	m := &Match{opts: o, theme: o.theme(), human: -1, replayAt: -1}
+	m := newMatch(o, ai.Normal, o.Level)
+	if o.Demo {
+		m.ctl[0] = ai.New(0, o.Level, o.Seed)
+	} else {
+		m.Sit(0)
+	}
+	return m
+}
+
+// a match with no humans yet, the cpu on both sides at the given levels
+func newMatch(o Options, home, away ai.Level) *Match {
+	m := &Match{opts: o, theme: o.theme(), replayAt: -1}
 	length := minutes[o.Minutes] * 60 * sim.Hz
 	m.rec = replay.New(o.Seed, length)
 	m.world = m.rec.World()
-	own := ai.Normal
-	if o.Demo {
-		own = o.Level
-	}
-	m.ctl = [2]*ai.Controller{ai.New(0, own, o.Seed), ai.New(1, o.Level, o.Seed)}
+	m.ctl = [2]*ai.Controller{ai.New(0, home, o.Seed), ai.New(1, away, o.Seed)}
 	m.say(m.world.Events)
 	return m
+}
+
+// a match for humans on both sides: any gaps are filled by the cpu on normal
+func NewOnline(o Options) *Match { return newMatch(o, ai.Normal, ai.Normal) }
+
+// add a human to a team
+func (m *Match) Sit(team int) *Seat {
+	s := &Seat{Team: team, player: -1}
+	m.seats = append(m.seats, s)
+	return s
+}
+
+// a human left: the cpu takes the player back
+func (m *Match) Stand(s *Seat) {
+	m.seats = slices.DeleteFunc(m.seats, func(o *Seat) bool { return o == s })
+}
+
+// each seat drives the player with the ball or the free outfield player
+// nearest to it. the player a seat already has only goes to somebody clearly
+// closer, so control doesn't flicker.
+func (m *Match) assign() [2][]int {
+	w := m.world
+	var taken [2][]int
+	for _, s := range m.seats {
+		best, bestD := -1, 0.0
+		for i := range w.Players {
+			p := &w.Players[i]
+			if p.Team != s.Team || slices.Contains(taken[s.Team], i) {
+				continue
+			}
+			d := p.Pos.Dist(w.Ball.Pos)
+			switch {
+			case w.Ball.Owner == i:
+				d = -100
+			case p.Role == sim.Keeper:
+				continue
+			case i == s.player:
+				d -= 4
+			}
+			if best < 0 || d < bestD {
+				best, bestD = i, d
+			}
+		}
+		s.player = best
+		taken[s.Team] = append(taken[s.Team], best)
+	}
+	return taken
 }
 
 // show a saved match instead of playing a new one
 func NewPlayback(o Options, rec *replay.Recording) *Match {
-	m := &Match{opts: o, theme: o.theme(), human: -1, replayAt: -1, playback: rec, world: rec.World()}
+	m := &Match{opts: o, theme: o.theme(), replayAt: -1, playback: rec, world: rec.World()}
 	m.say(m.world.Events)
 	return m
 }
 
-func (m *Match) watching() bool { return m.opts.Demo || m.playback != nil }
+func (m *Match) watching() bool { return len(m.seats) == 0 }
 
 // the final whistle has had its moment
 func (m *Match) Done() bool { return m.over >= overTicks }
 
-func (m *Match) press(k string) {
+// a key from one seat, nil for somebody who is only watching
+func (m *Match) Press(s *Seat, k string) {
 	if m.frames != nil {
 		// any action key skips the replay
 		if k == "j" || k == "k" || k == "l" || k == "space" || k == "enter" {
@@ -83,13 +146,13 @@ func (m *Match) press(k string) {
 		}
 		return
 	}
-	if !m.watching() {
-		m.keys.Press(k, m.world.Tick)
+	if s != nil {
+		s.Keys.Press(k, m.world.Tick)
 	}
 }
 
 // one sixtieth of a second of either the match or the replay
-func (m *Match) tick() {
+func (m *Match) Tick() {
 	if m.frames != nil {
 		if m.frame++; m.frame >= len(m.frames)*replaySlow {
 			m.frames = nil
@@ -109,13 +172,11 @@ func (m *Match) tick() {
 		}
 	} else {
 		acts = make([]sim.Action, len(w.Players))
-		if !m.opts.Demo {
-			m.human = pickHuman(w, 0, m.human)
-		}
-		m.ctl[0].Act(w, acts, m.human)
-		m.ctl[1].Act(w, acts, -1)
-		if m.human >= 0 {
-			acts[m.human] = m.keys.Action(w.Tick)
+		taken := m.assign()
+		m.ctl[0].Act(w, acts, taken[0]...)
+		m.ctl[1].Act(w, acts, taken[1]...)
+		for _, s := range m.seats {
+			acts[s.player] = s.Keys.Action(w.Tick)
 		}
 		m.rec.Add(acts)
 	}
@@ -131,6 +192,9 @@ func (m *Match) tick() {
 	}
 }
 
+// the world, for reading the score and the phase
+func (m *Match) World() *sim.World { return m.world }
+
 func (m *Match) say(events []sim.Event) {
 	w := m.world
 	for _, e := range events {
@@ -139,7 +203,7 @@ func (m *Match) say(events []sim.Event) {
 		}
 		name := ""
 		if e.Team >= 0 {
-			name = m.teamName(e.Team)
+			name = m.TeamName(e.Team)
 		}
 		if l := narrate.Line(m.opts.Lang, e.Kind, name, w.Tick+int(m.opts.Seed%97)); l != "" {
 			m.line, m.lineUntil = l, w.Tick+lineTicks
@@ -147,7 +211,7 @@ func (m *Match) say(events []sim.Event) {
 	}
 }
 
-func (m *Match) teamName(team int) string {
+func (m *Match) TeamName(team int) string {
 	if team == 0 {
 		return Teams[m.opts.Home].Name
 	}
@@ -170,7 +234,8 @@ var (
 	gold = bold.Foreground(lipgloss.Color("#ffd23f"))
 )
 
-func (m *Match) view(cols, rows int, releases bool) string {
+// draw the match for one seat, or for a spectator when it is nil
+func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	w := m.world
 	shown := w
 	status := ""
@@ -183,7 +248,7 @@ func (m *Match) view(cols, rows int, releases bool) string {
 
 	secs := shown.Clock / sim.Hz
 	name := func(i int) string {
-		return bold.Foreground(lipgloss.Color(m.theme.Teams[i].String())).Render(strings.ToUpper(m.teamName(i)))
+		return bold.Foreground(lipgloss.Color(m.theme.Teams[i].String())).Render(strings.ToUpper(m.TeamName(i)))
 	}
 	score := name(0) + bold.Render(fmt.Sprintf("  %d - %d  ", shown.Score[0], shown.Score[1])) + name(1)
 	top := bar(cols, bold.Render(fmt.Sprintf(" %02d:%02d", secs/60, secs%60)), score, status)
@@ -192,33 +257,16 @@ func (m *Match) view(cols, rows int, releases bool) string {
 	if releases {
 		mode = "keys: release"
 	}
-	if m.watching() {
+	if s == nil {
 		help, mode = " esc leave", ""
 	}
 	bottom := bar(cols, dim.Render(help), "", dim.Render(mode+" "))
 
-	marked := m.human
-	if m.frames != nil {
-		marked = -1
+	marked := -1
+	if s != nil && m.frames == nil {
+		marked = s.player
 	}
 	return top + "\n" + render.Pitch(shown, render.Fit(cols, rows-2), m.theme, marked) + "\n" + bottom
-}
-
-// who the human should control: whoever has the ball, else
-// the outfield player nearest to it. cur only loses control to someone
-// clearly closer, so it doesn't flicker between two players.
-func pickHuman(w *sim.World, team, cur int) int {
-	if o := w.Ball.Owner; o >= 0 && w.Players[o].Team == team {
-		return o
-	}
-	near := w.Nearest(team, w.Ball.Pos, true)
-	if cur < 0 || w.Players[cur].Role == sim.Keeper {
-		return near
-	}
-	if w.Players[near].Pos.Dist(w.Ball.Pos)+4 < w.Players[cur].Pos.Dist(w.Ball.Pos) {
-		return near
-	}
-	return cur
 }
 
 // three pieces on one line: left, centred, right
@@ -232,6 +280,6 @@ func bar(width int, left, mid, right string) string {
 }
 
 // shift and caps lock are folded away so "D" still moves right
-func keyName(k tea.Key) string {
+func KeyName(k tea.Key) string {
 	return strings.ToLower(strings.TrimPrefix(k.String(), "shift+"))
 }

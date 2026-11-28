@@ -48,8 +48,8 @@ func BenchmarkTick(b *testing.B) {
 	home, away := New(0, Normal, 1), New(1, Normal, 1)
 	acts := make([]sim.Action, len(w.Players))
 	for b.Loop() {
-		home.Act(w, acts, -1)
-		away.Act(w, acts, -1)
+		home.Act(w, acts)
+		away.Act(w, acts)
 		w.Step(acts)
 	}
 }

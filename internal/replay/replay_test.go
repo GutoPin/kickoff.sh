@@ -16,8 +16,8 @@ func TestSavedMatchPlaysBackTheSame(t *testing.T) {
 	a, b := ai.New(0, ai.Hard, 9), ai.New(1, ai.Normal, 9)
 	acts := make([]sim.Action, len(w.Players))
 	for w.Phase != sim.FullTime {
-		a.Act(w, acts, -1)
-		b.Act(w, acts, -1)
+		a.Act(w, acts)
+		b.Act(w, acts)
 		rec.Add(acts)
 		w.Step(acts)
 	}

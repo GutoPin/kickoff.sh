@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/ai"
 	"github.com/GutoPin/kickoff.sh/internal/narrate"
 	"github.com/GutoPin/kickoff.sh/internal/replay"
+	"github.com/GutoPin/kickoff.sh/internal/server"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 	"github.com/GutoPin/kickoff.sh/internal/ui"
 )
@@ -28,6 +30,7 @@ Usage:
   kickoff --demo          cpu against cpu, until you leave
   kickoff replay FILE     watch a match saved with --record
   kickoff sim             play matches without a screen and print the stats
+  kickoff serve           host matches over ssh (--addr HOST:PORT, --key FILE)
   kickoff update          install the latest version from the main branch
 
 Flags:
@@ -100,6 +103,23 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		if err := update(); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		fs := flag.NewFlagSet("serve", flag.ExitOnError)
+		addr := fs.String("addr", "localhost:2222", "address to listen on")
+		key := fs.String("key", "", "host key file, made on first run")
+		fs.Parse(os.Args[2:])
+		if *key == "" {
+			dir, err := os.UserConfigDir()
+			if err != nil {
+				fail(err)
+			}
+			*key = filepath.Join(dir, "kickoff", "host_key")
+		}
+		if err := server.Serve(*addr, *key); err != nil {
 			fail(err)
 		}
 		return

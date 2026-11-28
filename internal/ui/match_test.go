@@ -78,30 +78,38 @@ func TestShootKey(t *testing.T) {
 	m := a.match
 	press(a, "d")
 	run(a, 25)
-	if m.world.Ball.Owner != m.human {
-		t.Fatalf("no ball, owner=%d human=%d", m.world.Ball.Owner, m.human)
+	if m.world.Ball.Owner != a.seat.player {
+		t.Fatalf("no ball, owner=%d human=%d", m.world.Ball.Owner, a.seat.player)
 	}
 	press(a, "k")
 	run(a, 5)
-	if m.world.Ball.Owner == m.human {
+	if m.world.Ball.Owner == a.seat.player {
 		t.Fatal("k did not shoot")
 	}
 }
 
 func TestControlFollowsTheBall(t *testing.T) {
-	w := sim.NewMatch(1)
-	fwd := pickHuman(w, 0, -1)
-	if w.Players[fwd].Role != sim.Forward {
-		t.Fatalf("kickoff should start on the forward, got %v", w.Players[fwd].Role)
+	m := NewOnline(DefaultOptions())
+	a, b := m.Sit(0), m.Sit(0)
+	w := m.world
+	m.assign()
+	if w.Players[a.player].Role != sim.Forward || a.player == b.player || b.player < 0 {
+		t.Fatalf("kickoff: seats got players %d and %d", a.player, b.player)
 	}
-	// ball rolls back to a defender: control should move, and not to the keeper
+	// ball rolls back to a defender: one seat should move to him, not to the keeper
 	w.Ball.Pos = w.Players[1].Pos.Add(sim.Vec{X: 3})
-	if got := pickHuman(w, 0, fwd); got != 1 {
-		t.Fatalf("want defender 1, got %d", got)
+	m.assign()
+	if a.player != 1 && b.player != 1 {
+		t.Fatalf("nobody took defender 1: %d %d", a.player, b.player)
 	}
 	w.Ball.Pos = w.Players[0].Pos.Add(sim.Vec{X: 3})
-	if got := pickHuman(w, 0, 1); w.Players[got].Role == sim.Keeper {
+	m.assign()
+	if w.Players[a.player].Role == sim.Keeper || w.Players[b.player].Role == sim.Keeper {
 		t.Fatal("control jumped to the keeper without the ball")
+	}
+	m.Stand(a)
+	if len(m.seats) != 1 || m.seats[0] != b {
+		t.Fatal("standing up should free the seat")
 	}
 }
 
