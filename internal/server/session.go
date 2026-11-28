@@ -29,6 +29,8 @@ type session struct {
 	typing     bool // entering a room code
 	code       string
 	note       string // why the last thing didn't work
+	mute       bool
+	bells      int // how many of the match's bells have been rung
 	cols, rows int
 }
 
@@ -56,6 +58,18 @@ func (s *session) Init() tea.Cmd { return frame() }
 func (s *session) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case frameMsg:
+		// ring for goals the room's match scored since the last frame
+		ring := false
+		s.locked(func() {
+			n := 0
+			if s.room != nil && s.room.match != nil {
+				n = s.room.match.Bells()
+			}
+			ring, s.bells = n > s.bells && !s.mute, n
+		})
+		if ring {
+			return s, tea.Batch(frame(), tea.Raw("\a"))
+		}
 		return s, frame()
 	case tea.WindowSizeMsg:
 		s.cols, s.rows = msg.Width, msg.Height
@@ -159,6 +173,10 @@ func (s *session) roomKey(k string, repeat bool) {
 		return
 	}
 	defer r.mu.Unlock()
+	if k == "m" {
+		s.mute = !s.mute
+		return
+	}
 	switch {
 	case r.match == nil:
 		// in the lobby of the room: pick a side, then anyone can kick off
@@ -169,6 +187,16 @@ func (s *session) roomKey(k string, repeat bool) {
 			r.sit(s.me, 1)
 		case "s", "down":
 			r.sit(s.me, Watching)
+		case "1":
+			r.opts.Change("your team", 1)
+		case "2":
+			r.opts.Change("rival", 1)
+		case "3":
+			r.opts.Change("pitch", 1)
+		case "4":
+			r.opts.Change("minutes", 1)
+		case "5":
+			r.opts.Change("language", 1)
 		case "enter":
 			if !repeat && r.count(0)+r.count(1) > 0 {
 				r.start()
@@ -257,10 +285,18 @@ func (s *session) roomLines() []string {
 		}
 		lines = append(lines, "")
 	}
-	side("home", 0)
-	side("away", 1)
+	side("home "+r.opts.Value("your team"), 0)
+	side("away "+r.opts.Value("rival"), 1)
 	if r.count(Watching) > 0 {
 		side("watching", Watching)
 	}
-	return append(lines, ui.Dim("a home · d away · s watch · enter kick off · esc leave"))
+	sound := "on"
+	if s.mute {
+		sound = "off"
+	}
+	return append(lines,
+		ui.Dim("3 pitch ")+r.opts.Value("pitch")+ui.Dim(" · 4 minutes ")+r.opts.Value("minutes")+ui.Dim(" · 5 ")+r.opts.Value("language"),
+		"",
+		ui.Dim("a home · d away · s watch · 1 2 shirts · m sound "+sound),
+		ui.Dim("enter kick off · esc leave"))
 }

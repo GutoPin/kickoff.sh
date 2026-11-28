@@ -53,6 +53,7 @@ type Room struct {
 	mu      sync.Mutex
 	members []*Member
 	match   *ui.Match // nil in the lobby
+	opts    ui.Options
 	closed  bool
 }
 
@@ -79,7 +80,7 @@ func (h *Hub) Create(m *Member, size int) (*Room, error) {
 	for h.rooms[code] != nil {
 		code = newCode()
 	}
-	r := &Room{Code: code, Size: size}
+	r := &Room{Code: code, Size: size, opts: ui.DefaultOptions()}
 	h.rooms[code] = r
 	r.add(m)
 	go r.run()
@@ -175,7 +176,8 @@ func (r *Room) seat(m *Member) {
 
 // kick off with whoever is seated. empty shirts go to the cpu.
 func (r *Room) start() {
-	o := ui.DefaultOptions()
+	o := r.opts
+	o.Seed = 0
 	var seed [8]byte
 	rand.Read(seed[:])
 	for _, b := range seed {
