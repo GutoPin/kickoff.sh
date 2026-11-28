@@ -44,14 +44,15 @@ kickoff
 | `k` | Shoot |
 | `l` | Slide tackle |
 | `space` | Sprint for a second |
+| `p` | Pause |
 | `esc` | Back to the menu |
 
-You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball.
+You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. The yellow dot is over the player you control; while you have the ball, a white dot is over the team mate a pass would go to.
 
-The menu sets the level (easy, normal, hard), both shirts, the pitch, the length of the match and the language of the commentary: English, Spanish or Portuguese.
+The menu sets the level (easy, normal, hard), both shirts, the pitch, the length of the match, the language (English, Spanish or Portuguese) and whether goals ring the terminal bell. It remembers what you picked, in `kickoff/config.json` under your config directory.
 
 ```sh
-kickoff --level hard --lang es   # start the menu with these picked
+kickoff --level hard --lang es   # this time only, whatever the menu remembers
 kickoff --demo                   # cpu against cpu, until you leave
 kickoff --seed 3                 # the same kickoff and the same cpu mistakes every time
 ```
@@ -74,7 +75,7 @@ kickoff serve --addr :2222      # on the server
 ssh -p 2222 yourname@the-server  # everyone else
 ```
 
-Open a room, 1 v 1 or 2 v 2, and pass its four letter code to your friends. Whoever joins after the shirts are taken watches. Shirts nobody takes are played by the CPU, and a player who drops out hands his shirt back to it.
+Open a room, 1 v 1 or 2 v 2, and pass its four letter code to your friends. Whoever joins after the shirts are taken watches. Shirts nobody takes are played by the CPU, and a player who drops out hands his shirt back to it. Before kickoff anyone in the room can change the two shirts, the pitch, the length and the language with the number keys, and `m` mutes the bell for yourself.
 
 The match runs on the server and players only send keys, so there is no client to tamper with. There are no accounts: anyone who can reach the port can play, and the name shown is whatever user name they typed in the `ssh` command. A server takes up to 256 connections and 64 rooms. Without `--addr` the server only listens on localhost. The host key is created on the first run, in your config directory unless `--key` says otherwise.
 
@@ -191,10 +192,11 @@ go test ./internal/ai ./internal/render -run xxx -bench . -benchmem
 - Sprint is a one second burst with a three second rest, not a held key, for the same keyboard reason.
 - Replay files are tied to the version that wrote them. They should play the same on another machine, since the sim avoids fused multiply-add, but that has only been checked on amd64.
 - A recording is only written at full time. Leaving early saves nothing.
-- The menu is in English only; the language setting changes the commentary.
+- The only sound is the terminal bell, on goals and the final whistle. What it sounds like, or whether it sounds at all, is up to your terminal.
+- Only a match on your own machine can be paused.
+- Team names and the ssh lobby are not translated.
 - Over ssh the match is drawn on the server and sent as text, so it is only as smooth as the connection. It has been tried on localhost, not across the internet.
 - A bot's time limit is real time, so a league on a very slow or busy machine can stop a bot that would have been fine elsewhere.
-- Online matches use the default teams and pitch, and have no commentary language setting: it is English.
 - In the stats, a shot is a hard kick aimed at the other goal and a save is a shot the keeper caught or pushed away. Clearances count as neither.
 
 ## Development
