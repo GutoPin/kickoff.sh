@@ -24,6 +24,13 @@ go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 
 Requires Go 1.26 or newer and a terminal with 24-bit colour. So far it has only been run on Linux, under WSL.
 
+```sh
+kickoff --version   # version and the commit it was built from
+kickoff update      # install the latest main branch
+```
+
+`update` runs `go install` for you, so it needs Go and git on your `PATH`.
+
 ## Play
 
 ```sh
@@ -60,14 +67,14 @@ kickoff replay derby.kickoff
 
 ## Tuning the CPU with numbers
 
-`kickoff sim` plays matches with no screen and prints what happened. This is how the three levels were balanced: change a number in `internal/ai`, run a thousand matches, read the table.
+`kickoff sim` plays matches with no screen and prints what happened. I balanced the three levels with it: change a number in `internal/ai`, run a thousand matches, read the table. The first version of the CPU averaged 22 goals a match.
 
 ```sh
 kickoff sim --matches 1000 --home hard --away normal
 ```
 
 ```
-1000 matches of 3 min, hard v normal, seeds 1-1000 (5.4s)
+1000 matches of 3 min, hard v normal, seeds 1-1000 (4.5s)
 
 home wins 588   draws 230   away wins 182
 
@@ -76,7 +83,7 @@ goals            1.95     1.00
 shots            21.8      9.8
 passes           33.2     44.2
 tackles          26.5     10.8
-saves             9.4     19.1
+saves             7.8     17.0
 possession        51%      49%
 ```
 
@@ -97,20 +104,21 @@ go test ./internal/ai ./internal/render -run xxx -bench . -benchmem
 
 ## How it works
 
-- `internal/sim` is the match: players, ball, goals and rules on a fixed 60 Hz step. It never reads the clock or the terminal and owns its random numbers, so the same seed and the same actions always give the same match. Replays, the headless mode and the tests all lean on that.
+- `internal/sim` is the match: players, ball, goals and rules on a fixed 60 Hz step. It never reads the clock or the terminal and owns its random numbers, so the same seed and the same actions always give the same match. Replays, the headless mode and the tests depend on that.
 - `internal/ai` plays a team. Every player has a formation spot that slides with the ball; the one nearest the ball leaves it to press or to attack. Levels differ in how often a player thinks, how well he aims and how readily he tackles.
-- `internal/input` deals with the keyboard, which is the awkward part. Most terminals report a key going down but never coming up, so a press keeps you running for a moment and the key repeats that follow renew it. When the terminal supports the kitty keyboard protocol the game uses real key releases instead.
+- `internal/input` deals with the keyboard. Most terminals report a key going down but never coming up, so a press keeps you running for a moment and the key repeats that follow renew it. When the terminal supports the kitty keyboard protocol the game uses real key releases instead.
 - `internal/render` turns the world into half block cells, `internal/ui` holds the screens, `internal/replay` the saved matches and `internal/narrate` the commentary.
 
 ## Notes
 
 - Without key release events a single tap moves the player for about half a second, because the game has to wait out the keyboard's repeat delay before it can tell a tap from a hold. Diagonals are unreliable in that mode too: terminals only repeat the last key pressed. The bottom right corner of the match says `keys: release` or `keys: repeat` so you know which one you got.
 - It is arcade football. There are no fouls, offsides, throw-ins or corners; the ball bounces off the walls.
-- A shot heading roughly for the goal is pulled inside the posts, since eight directions are not enough to aim with. Beating the keeper is still up to you.
+- A shot heading roughly for the goal is pulled inside the posts, since eight directions are not enough to aim with. The keeper still saves most of them.
 - Sprint is a one second burst with a three second rest, not a held key, for the same keyboard reason.
 - Replay files are tied to the version that wrote them. They should play the same on another machine, since the sim avoids fused multiply-add, but that has only been checked on amd64.
 - A recording is only written at full time. Leaving early saves nothing.
 - The menu is in English only; the language setting changes the commentary.
+- In the stats, a shot is a hard kick aimed at the other goal and a save is a shot the keeper caught or pushed away. Clearances count as neither.
 
 ## Development
 
