@@ -76,8 +76,9 @@ func (f Frame) toWorld(px, py int) sim.Vec {
 	}
 }
 
-// marked is the player under human control, -1 for none
-func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
+// marked is the player under human control and target the one his pass
+// would find, -1 for none. banner is written big across the middle.
+func Pitch(w *sim.World, f Frame, t Theme, marked, target int, banner string) string {
 	pw, ph := f.Cols, f.Rows*2
 	px := make([]RGB, pw*ph)
 	m := f.marks()
@@ -110,10 +111,53 @@ func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
 		if i == marked {
 			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
 		}
+		if i == target {
+			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Line)
+		}
 	}
 	dot(w.Ball.Pos, sim.BallRadius, t.Ball)
+	if banner != "" {
+		write(px, pw, ph, banner, t)
+	}
 
 	return cells(px, pw, ph)
+}
+
+// five by five letters, only the ones a goal needs
+var glyphs = map[rune][5]string{
+	'G': {" ####", "#    ", "#  ##", "#   #", " ### "},
+	'O': {" ### ", "#   #", "#   #", "#   #", " ### "},
+	'A': {" ### ", "#   #", "#####", "#   #", "#   #"},
+	'L': {"#    ", "#    ", "#    ", "#    ", "#####"},
+}
+
+// big letters in the middle of the pitch, on a dark plate so they read on
+// any grass
+func write(px []RGB, pw, ph int, text string, t Theme) {
+	n := len([]rune(text))
+	k := max(1, pw*2/5/(n*6-1))
+	tw, th := (n*6-1)*k, 5*k
+	x0, y0 := (pw-tw)/2, (ph-th)/2
+	set := func(x, y int, c RGB) {
+		if x >= 0 && y >= 0 && x < pw && y < ph {
+			px[y*pw+x] = c
+		}
+	}
+	for y := y0 - k; y < y0+th+k; y++ {
+		for x := x0 - 2*k; x < x0+tw+2*k; x++ {
+			set(x, y, t.Out)
+		}
+	}
+	for i, r := range []rune(text) {
+		g := glyphs[r]
+		for y := range th {
+			for x := range 5 * k {
+				if row := g[y/k]; row != "" && row[x/k] == '#' {
+					set(x0+i*6*k+x, y0+y, t.Marker)
+				}
+			}
+		}
+	}
 }
 
 // straight lines are placed by pixel, not by distance, so each comes out

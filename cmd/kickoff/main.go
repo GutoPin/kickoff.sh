@@ -36,8 +36,9 @@ Usage:
   kickoff update          install the latest version from the main branch
 
 Flags:
-  --level L      easy, normal or hard (default normal)
-  --lang L       commentary in en, es or pt (default from $LANG)
+  --level L      easy, normal or hard
+  --lang L       en, es or pt
+                 both default to what the menu was left on
   --seed N       play this exact match again
   --record FILE  save the match when it ends
   --version
@@ -174,19 +175,18 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		o := ui.DefaultOptions()
-		o.Lang = narrate.SystemLang()
+		o, _ := settings()
 		run(ui.NewReplay(o, rec))
 		return
 	}
 
-	o := ui.DefaultOptions()
+	o, config := settings()
 	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	flag.Uint64Var(&o.Seed, "seed", 0, "")
 	flag.BoolVar(&o.Demo, "demo", false, "")
 	flag.StringVar(&o.Record, "record", "", "")
-	lang := flag.String("lang", narrate.SystemLang(), "")
-	level := flag.String("level", "normal", "")
+	lang := flag.String("lang", o.Lang, "")
+	level := flag.String("level", ai.Levels[o.Level], "")
 	showVersion := flag.Bool("version", false, "")
 	flag.Parse()
 
@@ -203,7 +203,22 @@ func main() {
 	if o.Seed == 0 {
 		o.Seed = uint64(time.Now().UnixNano())
 	}
-	run(ui.NewApp(o))
+	app := ui.NewApp(o)
+	app.Config = config
+	run(app)
+}
+
+// what the menu was left on last time, and the file it is kept in
+func settings() (ui.Options, string) {
+	o := ui.DefaultOptions()
+	o.Lang = narrate.SystemLang()
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return o, ""
+	}
+	path := filepath.Join(dir, "kickoff", "config.json")
+	o.Load(path)
+	return o, path
 }
 
 // installs come straight from the main branch, so the number alone doesn't

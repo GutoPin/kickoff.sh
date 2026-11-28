@@ -111,9 +111,9 @@ func (w *World) kick(i int) {
 	w.emit(Event{Kind: kind, Player: i, Team: p.Team})
 }
 
-// a pass bends towards the team mate the player is most nearly facing and
-// leads him a little. with nobody in the cone it goes straight.
-func (w *World) aimPass(i int) Vec {
+// the team mate a pass from player i would go to, -1 when it would go
+// straight: the one he is most nearly facing, nearer ones first.
+func (w *World) PassTarget(i int) int {
 	p := &w.Players[i]
 	best, bestScore := -1, 0.0
 	for j := range w.Players {
@@ -128,6 +128,13 @@ func (w *World) aimPass(i int) Vec {
 			best, bestScore = j, score
 		}
 	}
+	return best
+}
+
+// a pass bends towards its target and leads him a little
+func (w *World) aimPass(i int) Vec {
+	p := &w.Players[i]
+	best := w.PassTarget(i)
 	if best < 0 {
 		return p.Facing.Scale(passSpeed)
 	}

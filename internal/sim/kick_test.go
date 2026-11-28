@@ -47,3 +47,27 @@ func TestKickLooseBall(t *testing.T) {
 		t.Fatalf("loose ball at the feet was not kicked: %v", w.Ball.Vel)
 	}
 }
+
+func TestPassTargetIsWhoThePassGoesTo(t *testing.T) {
+	w := NewMatch(1)
+	// a midfielder on the ball, facing up the pitch at his forward
+	var mid, fwd int
+	for i, p := range w.Players {
+		if p.Team == 0 && p.Role == Midfielder {
+			mid = i
+		}
+		if p.Team == 0 && p.Role == Forward {
+			fwd = i
+		}
+	}
+	p := &w.Players[mid]
+	p.Facing = w.Players[fwd].Pos.Sub(p.Pos).Norm()
+	if got := w.PassTarget(mid); got != fwd {
+		t.Fatalf("facing the forward, target is %d, want %d", got, fwd)
+	}
+	// facing his own corner there is nobody to find
+	p.Pos, p.Facing = Vec{5, 5}, Vec{-1, 0}
+	if got := w.PassTarget(mid); got != -1 {
+		t.Fatalf("facing the wall, target is %d", got)
+	}
+}

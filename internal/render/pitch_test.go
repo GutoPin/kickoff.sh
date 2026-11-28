@@ -14,7 +14,7 @@ func TestPitchFillsTheGivenCells(t *testing.T) {
 	w := sim.New(1, []int{0, 1})
 	for _, size := range [][2]int{{80, 22}, {110, 30}, {200, 60}, {20, 5}} {
 		cols, rows := size[0], size[1]
-		lines := strings.Split(Pitch(w, Fit(cols, rows), Default, 0), "\n")
+		lines := strings.Split(Pitch(w, Fit(cols, rows), Default, 0, 1, "GOAL"), "\n")
 		if len(lines) != rows {
 			t.Fatalf("%dx%d: got %d lines", cols, rows, len(lines))
 		}
@@ -39,6 +39,6 @@ func BenchmarkPitch(b *testing.B) {
 	w := sim.NewMatch(1)
 	f := Fit(120, 40)
 	for b.Loop() {
-		Pitch(w, f, Default, 0)
+		Pitch(w, f, Default, 0, -1, "")
 	}
 }

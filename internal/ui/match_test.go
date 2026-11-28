@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -181,5 +182,103 @@ func TestViewFitsAnySize(t *testing.T) {
 		if len(lines) > size[1] {
 			t.Fatalf("%dx%d: view is %d lines tall", size[0], size[1], len(lines))
 		}
+	}
+}
+
+func TestPauseStopsTheClock(t *testing.T) {
+	m := NewMatch(DefaultOptions())
+	m.Press(m.seats[0], "p")
+	for range 30 {
+		m.Tick()
+	}
+	if m.world.Tick != 0 {
+		t.Fatal("a paused match kept going")
+	}
+	m.Press(m.seats[0], "p")
+	m.Tick()
+	if m.world.Tick != 1 {
+		t.Fatal("the match did not resume")
+	}
+	// with other people in it there is nothing to pause
+	on := NewOnline(DefaultOptions())
+	on.Press(on.Sit(0), "p")
+	on.Tick()
+	if on.world.Tick != 1 {
+		t.Fatal("an online match paused")
+	}
+}
+
+func TestGoalIsCelebrated(t *testing.T) {
+	o := DefaultOptions()
+	o.Demo, o.Seed, o.Lang = true, 1, "es"
+	m := NewMatch(o)
+	for m.world.Phase != sim.Scored {
+		m.Tick()
+		if m.world.Phase == sim.FullTime {
+			t.Skip("no goal with this seed")
+		}
+	}
+	if m.Bells() != 1 {
+		t.Fatalf("a goal should ring once, got %d", m.Bells())
+	}
+	// the banner paints gold pixels the plain pitch doesn't have
+	gold := "255;210;63"
+	with := strings.Count(m.View(120, 40, nil, false), gold)
+	m.replayAt = -1
+	if without := strings.Count(m.View(120, 40, nil, false), gold); with <= without {
+		t.Fatalf("no banner: %d gold cells with, %d without", with, without)
+	}
+}
+
+func TestSettingsSurviveARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kickoff", "config.json")
+	a := NewApp(DefaultOptions())
+	a.Config = path
+	a.opts.Change("language", 1)
+	a.opts.Change("your team", 2)
+	a.opts.Change("sound", 1)
+	a.opts.Seed, a.opts.Record = 9, "x.kickoff"
+	a.store()
+
+	got := DefaultOptions()
+	got.Load(path)
+	if got.Lang != "es" || got.Home != 2 || got.Sound || got.Seed != 0 || got.Record != "" {
+		t.Fatalf("loaded %+v", got)
+	}
+	// a file somebody broke by hand is ignored, not obeyed
+	os.WriteFile(path, []byte(`{"home": 99, "away": 1, "lang": "es"}`), 0o644)
+	bad := DefaultOptions()
+	bad.Load(path)
+	if bad != DefaultOptions() {
+		t.Fatalf("took settings from a broken file: %+v", bad)
+	}
+}
+
+func TestEveryScreenIsTranslated(t *testing.T) {
+	var keys []string
+	for k := range text["es"] {
+		keys = append(keys, k)
+	}
+	for _, lang := range []string{"es", "pt"} {
+		if len(text[lang]) != len(keys) {
+			t.Errorf("%s has %d strings, es has %d", lang, len(text[lang]), len(keys))
+		}
+		for _, k := range keys {
+			if _, ok := text[lang][k]; !ok {
+				t.Errorf("%s is missing %q", lang, k)
+			}
+		}
+	}
+	// every menu item and every string the code asks for has to be a key
+	for _, item := range menu {
+		if _, ok := text["es"][item]; !ok {
+			t.Errorf("menu item %q has no translation", item)
+		}
+	}
+	o := DefaultOptions()
+	o.Lang = "es"
+	a := NewApp(o)
+	if !strings.Contains(strings.Join(a.menu(), "\n"), "jugar") {
+		t.Fatal("the menu is not in spanish")
 	}
 }
