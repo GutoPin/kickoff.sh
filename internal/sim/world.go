@@ -1,6 +1,5 @@
-// package sim is the match itself: players, ball and rules on a fixed 60 hz
-// step. it knows nothing about terminals or time, so the same seed and the
-// same actions always play the same match.
+// package sim is the match itself on a fixed 60 hz step. no clock, no
+// terminal, own rng: same seed and same actions, same match.
 package sim
 
 import (
@@ -14,6 +13,9 @@ const (
 	Hz = 60
 	W  = 100.0 // pitch length
 	H  = 56.0  // pitch width
+
+	GoalHalf  = 7.0 // half the goal mouth
+	GoalDepth = 3.0
 )
 
 // tuning, in pitch units and ticks
@@ -41,8 +43,21 @@ const (
 	passSpeed = 1.2
 	kickRest  = 24 // ticks before the kicker can touch the ball again
 
-	friction = 0.985
-	bounce   = 0.7
+	friction   = 0.985
+	bounce     = 0.7
+	postRadius = 0.4
+	netDamp    = 0.8
+
+	goalPause     = 150 // ticks between a goal and the restart
+	DefaultLength = 3 * 60 * Hz
+)
+
+type Phase int
+
+const (
+	Playing Phase = iota
+	Scored        // ball in the net, waiting for the restart
+	FullTime
 )
 
 // action is what one player wants to do this tick.
@@ -67,48 +82,79 @@ type Player struct {
 	kickShot bool
 }
 
-// sprinting reports whether the player is mid sprint.
 func (p *Player) Sprinting() bool { return p.sprint > 0 }
 
 type Ball struct {
 	Pos, Vel Vec
 	Owner    int // player index, -1 when loose
+	Last     int // last player to touch it, -1 at kickoff
 }
 
 type World struct {
-	Tick    int
+	Tick    int // every step, including pauses
+	Clock   int // match time in ticks
+	Length  int // match length in ticks
+	Phase   Phase
+	Score   [2]int
 	Players []Player
 	Ball    Ball
 
-	rng *rand.Rand
+	// what happened during the last step
+	Events []Event
+
+	pause  int
+	scorer int
+	rng    *rand.Rand
 }
 
-// new sets up a world with one player per entry in teams.
+// new sets up a world with one player per entry in teams. team 0 attacks
+// the right hand goal.
 func New(seed uint64, teams []int) *World {
-	w := &World{rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+	w := &World{Length: DefaultLength, rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
 	for _, t := range teams {
-		w.Players = append(w.Players, Player{Team: t, Facing: Vec{1, 0}})
+		w.Players = append(w.Players, Player{Team: t})
 	}
-	w.Kickoff()
+	w.kickoff(0)
 	return w
 }
 
-// kickoff puts the ball on the centre spot and the players in their halves.
-func (w *World) Kickoff() {
-	w.Ball = Ball{Pos: Vec{W / 2, H / 2}, Owner: -1}
+// kickoff restarts from the centre spot with team on the ball.
+func (w *World) kickoff(team int) {
+	w.Ball = Ball{Pos: Vec{W / 2, H / 2}, Owner: -1, Last: -1}
 	for i := range w.Players {
 		p := &w.Players[i]
-		x := W/2 - 6
+		side := 1.0
 		if p.Team == 1 {
-			x = W/2 + 6
+			side = -1
 		}
-		p.Pos, p.Vel = Vec{x, H / 2}, Vec{}
+		x := W/2 - float64(side*6)
+		if p.Team == team {
+			x = W/2 - float64(side*2.5)
+		}
+		p.Pos, p.Vel, p.Facing = Vec{x, H / 2}, Vec{}, Vec{side, 0}
+		p.noKick, p.kickWait = 0, 0
 	}
+	w.Phase = Playing
+	w.emit(Event{Kind: Kickoff, Team: team, Player: -1})
 }
 
 // step advances one tick. acts[i] drives player i; missing entries stand still.
 func (w *World) Step(acts []Action) {
 	w.Tick++
+	w.Events = w.Events[:0]
+	if w.Phase == FullTime {
+		return
+	}
+	if w.Phase == Scored {
+		// players drift to a stop and the ball settles in the net
+		acts = nil
+		if w.pause--; w.pause == 0 {
+			w.kickoff(1 - w.scorer)
+			return
+		}
+	} else {
+		w.Clock++
+	}
 	for i := range w.Players {
 		var a Action
 		if i < len(acts) {
@@ -117,96 +163,9 @@ func (w *World) Step(acts []Action) {
 		w.movePlayer(i, a)
 	}
 	w.moveBall()
-}
-
-func (w *World) movePlayer(i int, a Action) {
-	p := &w.Players[i]
-	if p.sprint > 0 {
-		p.sprint--
-		if p.sprint == 0 {
-			p.rest = sprintRest
-		}
-	} else if p.rest > 0 {
-		p.rest--
-	}
-	if p.noKick > 0 {
-		p.noKick--
-	}
-	if a.Sprint && p.sprint == 0 && p.rest == 0 {
-		p.sprint = sprintTicks
-	}
-
-	dir := a.Move.Limit(1)
-	top := runSpeed
-	if p.sprint > 0 {
-		top = sprintSpeed
-	}
-	if w.Ball.Owner == i {
-		top = float64(top * dribbleSlow)
-	}
-	p.Vel = p.Vel.Lerp(dir.Scale(top), accel)
-	if dir.Len() > 0.1 {
-		p.Facing = dir.Norm()
-	}
-	p.Pos = p.Pos.Add(p.Vel)
-	p.Pos.X = clamp(p.Pos.X, PlayerRadius, W-PlayerRadius)
-	p.Pos.Y = clamp(p.Pos.Y, PlayerRadius, H-PlayerRadius)
-
-	if a.Shoot || a.Pass {
-		p.kickWait, p.kickShot = kickBuffer, a.Shoot
-	}
-	if p.kickWait == 0 {
-		return
-	}
-	p.kickWait--
-	b := &w.Ball
-	loose := b.Owner < 0 && p.noKick == 0 && p.Pos.Dist(b.Pos) < looseReach
-	if b.Owner != i && !loose {
-		return
-	}
-	speed := passSpeed
-	if p.kickShot {
-		speed = shotSpeed
-	}
-	b.Vel = p.Facing.Scale(speed).Add(p.Vel.Scale(0.3))
-	b.Owner = -1
-	p.noKick = kickRest
-	p.kickWait = 0
-}
-
-func (w *World) moveBall() {
-	b := &w.Ball
-	if b.Owner >= 0 {
-		p := &w.Players[b.Owner]
-		b.Pos = p.Pos.Add(p.Facing.Scale(dribbleGap))
-		b.Vel = p.Vel
-		b.Pos.X = clamp(b.Pos.X, BallRadius, W-BallRadius)
-		b.Pos.Y = clamp(b.Pos.Y, BallRadius, H-BallRadius)
-		return
-	}
-
-	b.Pos = b.Pos.Add(b.Vel)
-	b.Vel = b.Vel.Scale(friction)
-	if b.Vel.Len() < 0.01 {
-		b.Vel = Vec{}
-	}
-	if b.Pos.X < BallRadius || b.Pos.X > W-BallRadius {
-		b.Pos.X = clamp(b.Pos.X, BallRadius, W-BallRadius)
-		b.Vel.X = -float64(b.Vel.X * bounce)
-	}
-	if b.Pos.Y < BallRadius || b.Pos.Y > H-BallRadius {
-		b.Pos.Y = clamp(b.Pos.Y, BallRadius, H-BallRadius)
-		b.Vel.Y = -float64(b.Vel.Y * bounce)
-	}
-
-	// first player in reach who can keep it under control takes it
-	for i := range w.Players {
-		p := &w.Players[i]
-		if p.noKick > 0 || p.Pos.Dist(b.Pos) > reach || b.Vel.Sub(p.Vel).Len() > controlMax {
-			continue
-		}
-		b.Owner = i
-		break
+	if w.Phase == Playing && w.Clock >= w.Length {
+		w.Phase = FullTime
+		w.emit(Event{Kind: Whistle, Player: -1, Team: -1})
 	}
 }
 
@@ -221,7 +180,8 @@ func (w *World) Hash() uint64 {
 	for _, p := range w.Players {
 		put(p.Pos.X, p.Pos.Y, p.Vel.X, p.Vel.Y)
 	}
-	put(w.Ball.Pos.X, w.Ball.Pos.Y, w.Ball.Vel.X, w.Ball.Vel.Y, float64(w.Ball.Owner), float64(w.Tick))
+	put(w.Ball.Pos.X, w.Ball.Pos.Y, w.Ball.Vel.X, w.Ball.Vel.Y, float64(w.Ball.Owner))
+	put(float64(w.Tick), float64(w.Clock), float64(w.Score[0]), float64(w.Score[1]))
 	return h.Sum64()
 }
 

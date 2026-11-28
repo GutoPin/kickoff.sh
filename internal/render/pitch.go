@@ -3,6 +3,7 @@
 package render
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ func Hex(s string) RGB {
 	v, _ := strconv.ParseUint(strings.TrimPrefix(s, "#"), 16, 32)
 	return RGB{uint8(v >> 16), uint8(v >> 8), uint8(v)}
 }
+
+func (c RGB) String() string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 
 type Theme struct {
 	Out, Grass, GrassAlt, Line, Net RGB
@@ -36,10 +39,9 @@ var Default = Theme{
 
 // room drawn around the pitch, in pitch units, so the goals have depth
 const (
-	padX = 3.0
+	padX = sim.GoalDepth + 0.5
 	padY = 1.5
 
-	goalHalf = 7.0
 	circle   = 8.0
 	boxDepth = 13.0
 	boxHalf  = 14.0
@@ -78,10 +80,10 @@ func (f Frame) toWorld(px, py int) sim.Vec {
 func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
 	pw, ph := f.Cols, f.Rows*2
 	px := make([]RGB, pw*ph)
-	tol := 0.5 / f.scale // half a pixel, so lines come out one pixel thick
+	m := f.marks()
 	for y := range ph {
 		for x := range pw {
-			px[y*pw+x] = ground(f.toWorld(x, y), tol, t)
+			px[y*pw+x] = ground(f, m, x, y, t)
 		}
 	}
 
@@ -109,24 +111,41 @@ func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
 	return cells(px, pw, ph)
 }
 
-func ground(v sim.Vec, tol float64, t Theme) RGB {
-	in := v.X >= 0 && v.X <= sim.W && v.Y >= 0 && v.Y <= sim.H
-	if !in {
-		if math.Abs(v.Y-sim.H/2) < goalHalf && (v.X < 0 || v.X > sim.W) {
+// straight lines are placed by pixel, not by distance, so each comes out
+// exactly one pixel thick whatever the scale
+type marks struct {
+	left, right, top, bottom, half int
+	boxL, boxR, boxTop, boxBot     int
+	goalTop, goalBot, netL, netR   int
+}
+
+func (f Frame) marks() marks {
+	col := func(x float64) int { return int(math.Floor((x+padX)*f.scale + f.offX)) }
+	row := func(y float64) int { return int(math.Floor((y+padY)*f.scale + f.offY)) }
+	return marks{
+		left: col(0), right: col(sim.W), top: row(0), bottom: row(sim.H), half: col(sim.W / 2),
+		boxL: col(boxDepth), boxR: col(sim.W - boxDepth), boxTop: row(sim.H/2 - boxHalf), boxBot: row(sim.H/2 + boxHalf),
+		goalTop: row(sim.H/2 - sim.GoalHalf), goalBot: row(sim.H/2 + sim.GoalHalf),
+		netL: col(-sim.GoalDepth), netR: col(sim.W + sim.GoalDepth),
+	}
+}
+
+func ground(f Frame, m marks, x, y int, t Theme) RGB {
+	if x < m.left || x > m.right || y < m.top || y > m.bottom {
+		if y > m.goalTop && y < m.goalBot && x >= m.netL && x <= m.netR {
 			return t.Net
 		}
 		return t.Out
 	}
-	near := func(a, b float64) bool { return math.Abs(a-b) < tol }
-	mid := sim.Vec{X: sim.W / 2, Y: sim.H / 2}
-	inBoxY := math.Abs(v.Y-sim.H/2) <= boxHalf
-	switch {
-	case near(v.X, 0), near(v.X, sim.W), near(v.Y, 0), near(v.Y, sim.H),
-		near(v.X, sim.W/2),
-		near(v.Dist(mid), circle),
-		v.Dist(mid) < tol*1.5,
-		inBoxY && (near(v.X, boxDepth) || near(v.X, sim.W-boxDepth)),
-		(v.X <= boxDepth || v.X >= sim.W-boxDepth) && near(math.Abs(v.Y-sim.H/2), boxHalf):
+	inBox := y >= m.boxTop && y <= m.boxBot
+	if x == m.left || x == m.right || y == m.top || y == m.bottom || x == m.half ||
+		inBox && (x == m.boxL || x == m.boxR) ||
+		(y == m.boxTop || y == m.boxBot) && (x <= m.boxL || x >= m.boxR) {
+		return t.Line
+	}
+	v := f.toWorld(x, y)
+	d := v.Dist(sim.Vec{X: sim.W / 2, Y: sim.H / 2})
+	if math.Abs(d-circle) < 0.5/f.scale || d < 0.75/f.scale {
 		return t.Line
 	}
 	if int(v.X/10)%2 == 0 {

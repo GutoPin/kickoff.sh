@@ -50,7 +50,7 @@ func TestEverythingStaysOnThePitch(t *testing.T) {
 				t.Fatalf("tick %d: player %d left the pitch at %v", w.Tick, i, p.Pos)
 			}
 		}
-		if b := w.Ball.Pos; b.X < 0 || b.X > W || b.Y < 0 || b.Y > H {
+		if b := w.Ball.Pos; b.X < -GoalDepth || b.X > W+GoalDepth || b.Y < 0 || b.Y > H {
 			t.Fatalf("tick %d: ball left the pitch at %v", w.Tick, b)
 		}
 	}

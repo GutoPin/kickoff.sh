@@ -96,19 +96,40 @@ func (m *Match) View() tea.View {
 		return v
 	}
 
-	secs := m.world.Tick / sim.Hz
-	top := bold.Render(fmt.Sprintf(" %02d:%02d", secs/60, secs%60))
+	w := m.world
+	secs := w.Clock / sim.Hz
+	team := func(i int, name string) string {
+		return bold.Foreground(lipgloss.Color(render.Default.Teams[i].String())).Render(name)
+	}
+	score := team(0, "HOME") + bold.Render(fmt.Sprintf("  %d - %d  ", w.Score[0], w.Score[1])) + team(1, "AWAY")
+	status := ""
+	switch w.Phase {
+	case sim.Scored:
+		status = "GOAL"
+	case sim.FullTime:
+		status = "FULL TIME"
+	}
+	top := bar(m.cols, bold.Render(fmt.Sprintf(" %02d:%02d", secs/60, secs%60)), score, bold.Render(status+" "))
+
 	mode := "keys: repeat"
 	if m.keys.Releases() {
 		mode = "keys: release"
 	}
-	help := dim.Render(" wasd move · j pass · k shoot · space sprint · q quit")
-	gap := max(m.cols-lipgloss.Width(help)-len(mode)-1, 1)
-	bottom := help + hud.Render(strings.Repeat(" ", gap)) + dim.Render(mode+" ")
+	bottom := bar(m.cols, dim.Render(" wasd move · j pass · k shoot · space sprint · q quit"), "", dim.Render(mode+" "))
 
 	f := render.Fit(m.cols, m.rows-2)
 	v.SetContent(top + "\n" + render.Pitch(m.world, f, render.Default, m.human) + "\n" + bottom)
 	return v
+}
+
+// bar lays out three pieces on one line: left, centred, right.
+func bar(width int, left, mid, right string) string {
+	lw, mw, rw := lipgloss.Width(left), lipgloss.Width(mid), lipgloss.Width(right)
+	a := max((width-mw)/2-lw, 1)
+	b := max(width-lw-a-mw-rw, 1)
+	line := left + hud.Render(strings.Repeat(" ", a)) + mid + hud.Render(strings.Repeat(" ", b)) + right
+	// a narrow terminal would wrap the line and push the pitch down
+	return lipgloss.NewStyle().MaxWidth(width).Render(line)
 }
 
 // keyName folds shift and caps lock away so "D" still moves right.
