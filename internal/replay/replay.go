@@ -24,12 +24,12 @@ func New(seed uint64, length int) *Recording {
 	return &Recording{Format: format, Seed: seed, Length: length}
 }
 
-// add copies the row, callers reuse their slice.
+// copies the row, callers reuse their slice
 func (r *Recording) Add(acts []sim.Action) {
 	r.Actions = append(r.Actions, append([]sim.Action(nil), acts...))
 }
 
-// world is the match at kickoff, ready to be stepped through actions.
+// the match at kickoff, ready to be stepped through the actions
 func (r *Recording) World() *sim.World {
 	w := sim.NewMatch(r.Seed)
 	w.Length = r.Length

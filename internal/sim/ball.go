@@ -61,7 +61,7 @@ func (w *World) touchBall() {
 	if keeping {
 		limit = keeperControl
 	}
-	shot := b.Last >= 0 && w.Players[b.Last].Team != p.Team && b.Vel.Len() > 1.0
+	shot := b.shot && w.Players[b.Last].Team != p.Team
 	rel := b.Vel.Sub(p.Vel)
 	if rel.Len() <= limit {
 		b.Owner, b.Last = best, best
@@ -71,6 +71,7 @@ func (w *World) touchBall() {
 	} else {
 		return
 	}
+	b.shot = false
 	if keeping && shot {
 		w.emit(Event{Kind: Save, Player: best, Team: p.Team})
 	}
@@ -84,7 +85,7 @@ func (w *World) reachOf(p *Player) float64 {
 	return reach
 }
 
-// inNet keeps the ball inside the goal and scores it once it is all the way over.
+// keep the ball inside the goal, and score it once it is all the way over
 func (w *World) inNet() {
 	b := &w.Ball
 	left := b.Pos.X < W/2

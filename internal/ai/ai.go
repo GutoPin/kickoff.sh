@@ -42,14 +42,14 @@ type Controller struct {
 	next []int // tick of each player's next decision
 }
 
-// new makes a controller for team. the seed only feeds its own mistakes, so
-// the same seed plays the same match.
+// the seed only feeds the team's own mistakes, so the same seed plays the
+// same match.
 func New(team int, level Level, seed uint64) *Controller {
 	return &Controller{team: team, skill: skills[level], rng: rand.New(rand.NewPCG(seed, uint64(team)+1))}
 }
 
-// act fills in acts for every player of the team except skip, which a human
-// is driving. pass -1 to drive them all.
+// fill in acts for every player of the team except skip, which a human is
+// driving. -1 drives them all.
 func (c *Controller) Act(w *sim.World, acts []sim.Action, skip int) {
 	if len(c.last) != len(w.Players) {
 		c.last = make([]sim.Action, len(w.Players))
@@ -92,7 +92,7 @@ func (c *Controller) decide(w *sim.World, i, skip int) sim.Action {
 	return c.arrive(w, i, c.spot(w, i, ours))
 }
 
-// presser is the outfield player nearest the ball. the human's player
+// the outfield player nearest the ball. the human's player
 // doesn't count, so somebody still closes down when the human is elsewhere.
 func (c *Controller) presser(w *sim.World, skip int) int {
 	to := ballAhead(w, 12)
@@ -114,7 +114,7 @@ func ballAhead(w *sim.World, ticks float64) sim.Vec {
 	return w.Ball.Pos.Add(w.Ball.Vel.Scale(ticks))
 }
 
-// spot is the formation position, slid towards the ball.
+// the formation position, slid towards the ball
 func (c *Controller) spot(w *sim.World, i int, ours bool) sim.Vec {
 	me := &w.Players[i]
 	dir := sim.Attack(c.team)
@@ -138,7 +138,7 @@ func (c *Controller) spot(w *sim.World, i int, ours bool) sim.Vec {
 	return s
 }
 
-// arrive runs to a point and eases off near it, keeping clear of team mates.
+// run to a point and ease off near it, keeping clear of team mates
 func (c *Controller) arrive(w *sim.World, i int, to sim.Vec) sim.Action {
 	me := &w.Players[i]
 	d := to.Sub(me.Pos)
@@ -236,7 +236,7 @@ func (c *Controller) keep(w *sim.World, i int) sim.Action {
 	return sim.Action{Move: d.Limit(1.5).Scale(1 / 1.5), Sprint: d.Len() > 3}
 }
 
-// bestPass picks the team mate worth passing to, or -1. gain is how much
+// the team mate worth passing to, or -1. gain is how much
 // further up the pitch he has to be for the pass to be worth it.
 func (c *Controller) bestPass(w *sim.World, i int, gain float64) int {
 	me := &w.Players[i]
@@ -260,7 +260,7 @@ func (c *Controller) bestPass(w *sim.World, i int, gain float64) int {
 	return best
 }
 
-// blocked reports whether an opponent stands close to the line from a to b.
+// is an opponent standing close to the line from a to b?
 func (c *Controller) blocked(w *sim.World, a, b sim.Vec) bool {
 	ab := b.Sub(a)
 	for j := range w.Players {
@@ -280,7 +280,7 @@ func (c *Controller) passTo(w *sim.World, i, mate int) sim.Action {
 	return sim.Action{Move: c.wobble(w.Players[mate].Pos.Sub(w.Players[i].Pos)), Pass: true}
 }
 
-// corner is the spot inside the posts furthest from their keeper.
+// the spot inside the posts furthest from their keeper
 func (c *Controller) corner(w *sim.World) sim.Vec {
 	goal := sim.OwnGoal(1 - c.team)
 	keeperY := goal.Y
@@ -296,7 +296,7 @@ func (c *Controller) corner(w *sim.World) sim.Vec {
 	return sim.Vec{X: goal.X, Y: y}
 }
 
-// wobble turns a direction by the level's aiming error.
+// turn a direction by the level's aiming error
 func (c *Controller) wobble(v sim.Vec) sim.Vec {
 	a := c.rng.NormFloat64() * c.aim
 	sin, cos := math.Sin(a), math.Cos(a)
@@ -312,7 +312,7 @@ func (c *Controller) nearestOpponent(w *sim.World, pos sim.Vec) (int, float64) {
 	return i, w.Players[i].Pos.Dist(pos)
 }
 
-// play runs a whole match between two controllers and returns the final world.
+// a whole match between two controllers
 func Play(seed uint64, home, away Level, length int) *sim.World {
 	w := sim.NewMatch(seed)
 	w.Length = length

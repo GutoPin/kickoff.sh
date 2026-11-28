@@ -63,7 +63,7 @@ func NewMatch(o Options) *Match {
 	return m
 }
 
-// newPlayback shows a saved match instead of playing a new one.
+// show a saved match instead of playing a new one
 func NewPlayback(o Options, rec *replay.Recording) *Match {
 	m := &Match{opts: o, theme: o.theme(), human: -1, replayAt: -1, playback: rec, world: rec.World()}
 	m.say(m.world.Events)
@@ -72,10 +72,9 @@ func NewPlayback(o Options, rec *replay.Recording) *Match {
 
 func (m *Match) watching() bool { return m.opts.Demo || m.playback != nil }
 
-// done reports that the final whistle has had its moment.
+// the final whistle has had its moment
 func (m *Match) Done() bool { return m.over >= overTicks }
 
-// press handles a key. it reports false for keys the match has no use for.
 func (m *Match) press(k string) {
 	if m.frames != nil {
 		// any action key skips the replay
@@ -89,7 +88,7 @@ func (m *Match) press(k string) {
 	}
 }
 
-// tick advances one sixtieth of a second: either the match or the replay.
+// one sixtieth of a second of either the match or the replay
 func (m *Match) tick() {
 	if m.frames != nil {
 		if m.frame++; m.frame >= len(m.frames)*replaySlow {
@@ -155,7 +154,7 @@ func (m *Match) teamName(team int) string {
 	return Teams[m.opts.Away].Name
 }
 
-// save writes the recording if the user asked for one.
+// write the recording if the user asked for one
 func (m *Match) Save() error {
 	if m.opts.Record == "" || m.playback != nil {
 		return nil
@@ -205,7 +204,7 @@ func (m *Match) view(cols, rows int, releases bool) string {
 	return top + "\n" + render.Pitch(shown, render.Fit(cols, rows-2), m.theme, marked) + "\n" + bottom
 }
 
-// pickHuman says who the human should control: whoever has the ball, else
+// who the human should control: whoever has the ball, else
 // the outfield player nearest to it. cur only loses control to someone
 // clearly closer, so it doesn't flicker between two players.
 func pickHuman(w *sim.World, team, cur int) int {
@@ -222,7 +221,7 @@ func pickHuman(w *sim.World, team, cur int) int {
 	return cur
 }
 
-// bar lays out three pieces on one line: left, centred, right.
+// three pieces on one line: left, centred, right
 func bar(width int, left, mid, right string) string {
 	lw, mw, rw := lipgloss.Width(left), lipgloss.Width(mid), lipgloss.Width(right)
 	a := max((width-mw)/2-lw, 1)
@@ -232,7 +231,7 @@ func bar(width int, left, mid, right string) string {
 	return lipgloss.NewStyle().MaxWidth(width).Render(line)
 }
 
-// keyName folds shift and caps lock away so "D" still moves right.
+// shift and caps lock are folded away so "D" still moves right
 func keyName(k tea.Key) string {
 	return strings.ToLower(strings.TrimPrefix(k.String(), "shift+"))
 }

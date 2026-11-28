@@ -22,7 +22,7 @@ var squad = []struct {
 	{Forward, Vec{41, 23}},
 }
 
-// newmatch sets up five a side. players 0-4 are team 0, 5-9 team 1.
+// five a side. players 0-4 are team 0, 5-9 team 1.
 func NewMatch(seed uint64) *World {
 	w := New(seed, nil)
 	for team := range 2 {
@@ -39,8 +39,7 @@ func NewMatch(seed uint64) *World {
 	return w
 }
 
-// nearest returns the player of team closest to pos, skipping keepers when
-// outfield is set. -1 if there is none.
+// the player of team closest to pos, or -1. outfield skips the keeper.
 func (w *World) Nearest(team int, pos Vec, outfield bool) int {
 	best, bestD := -1, 0.0
 	for i := range w.Players {
@@ -55,7 +54,7 @@ func (w *World) Nearest(team int, pos Vec, outfield bool) int {
 	return best
 }
 
-// attack is +1 for the team going right and -1 for the one going left.
+// +1 for the team going right, -1 for the one going left
 func Attack(team int) float64 {
 	if team == 0 {
 		return 1
@@ -63,7 +62,7 @@ func Attack(team int) float64 {
 	return -1
 }
 
-// owngoal is the centre of the goal team defends.
+// centre of the goal that team defends
 func OwnGoal(team int) Vec {
 	if team == 0 {
 		return Vec{0, H / 2}

@@ -39,8 +39,8 @@ var lines = map[string]map[sim.EventKind][]string{
 	},
 }
 
-// line is the commentary for an event, or "" when it isn't worth a word.
-// pick chooses between the variants.
+// commentary for an event, or "" when it isn't worth a word. pick chooses
+// between the variants.
 func Line(lang string, kind sim.EventKind, team string, pick int) string {
 	set := lines[lang][kind]
 	if len(set) == 0 {
@@ -53,7 +53,7 @@ func Line(lang string, kind sim.EventKind, team string, pick int) string {
 	return l
 }
 
-// systemlang guesses the language from the environment, english if unsure.
+// guess the language from the environment, english if unsure
 func SystemLang() string {
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); len(v) >= 2 {

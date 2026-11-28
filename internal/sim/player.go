@@ -82,7 +82,7 @@ func (w *World) slideInto(i int) {
 		w.emit(Event{Kind: Tackle, Player: i, Team: p.Team})
 	}
 	b.Vel = p.Facing.Scale(1.0)
-	b.Owner, b.Last = -1, i
+	b.Owner, b.Last, b.shot = -1, i, false
 	p.noKick = slideTicks
 }
 
@@ -106,7 +106,7 @@ func (w *World) kick(i int) {
 		vel = w.aimPass(i)
 	}
 	b.Vel = vel.Add(p.Vel.Scale(0.3))
-	b.Owner, b.Last = -1, i
+	b.Owner, b.Last, b.shot = -1, i, kind == Shot
 	p.noKick, p.kickWait = kickRest, 0
 	w.emit(Event{Kind: kind, Player: i, Team: p.Team})
 }

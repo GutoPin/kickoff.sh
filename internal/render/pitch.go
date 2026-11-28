@@ -47,14 +47,14 @@ const (
 	boxHalf  = 14.0
 )
 
-// frame says where the pitch landed on screen.
+// where the pitch landed on screen
 type Frame struct {
 	Cols, Rows int
 	scale      float64 // pixels per pitch unit
 	offX, offY float64 // pixel offset of the padded pitch
 }
 
-// fit works out the biggest pitch that fits cols x rows cells.
+// the biggest pitch that fits cols x rows cells
 func Fit(cols, rows int) Frame {
 	pw, ph := float64(cols), float64(rows*2)
 	s := math.Min(pw/(sim.W+2*padX), ph/(sim.H+2*padY))
@@ -76,7 +76,7 @@ func (f Frame) toWorld(px, py int) sim.Vec {
 	}
 }
 
-// pitch draws the world. marked is the player under human control, -1 for none.
+// marked is the player under human control, -1 for none
 func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
 	pw, ph := f.Cols, f.Rows*2
 	px := make([]RGB, pw*ph)
@@ -159,7 +159,7 @@ func ground(f Frame, m marks, x, y int, t Theme) RGB {
 	return t.GrassAlt
 }
 
-// cells packs pixel pairs into ▀ cells, only writing a colour when it changes.
+// pack pixel pairs into ▀ cells, only writing a colour when it changes
 func cells(px []RGB, pw, ph int) string {
 	var b strings.Builder
 	b.Grow(pw * ph * 4)

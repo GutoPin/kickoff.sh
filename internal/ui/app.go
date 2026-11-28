@@ -28,7 +28,7 @@ func tick() tea.Cmd {
 	return tea.Tick(step, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
-// app is the whole program: a menu, a match and its result.
+// the whole program: a menu, a match and its result
 type App struct {
 	opts   Options
 	screen screen
@@ -55,7 +55,7 @@ func NewApp(o Options) *App {
 	return a
 }
 
-// newReplay opens straight into a saved match.
+// open straight into a saved match
 func NewReplay(o Options, rec *replay.Recording) *App {
 	return &App{opts: o, direct: true, screen: onMatch, match: NewPlayback(o, rec)}
 }
@@ -176,7 +176,7 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-// leave goes back to the menu, or out if there never was one.
+// back to the menu, or out if there never was one
 func (a *App) leave() (tea.Model, tea.Cmd) {
 	if a.screen == onMatch && a.match.world.Phase == sim.FullTime {
 		a.Err = a.match.Save()
@@ -267,8 +267,8 @@ func (a *App) View() tea.View {
 	return v
 }
 
-// centre paints the whole screen itself, since not every terminal lets a
-// program set the background colour.
+// paints the whole screen itself, since not every terminal lets a program
+// set the background colour
 func (a *App) centre(s string) string {
 	lines := strings.Split(s, "\n")
 	blank := hud.Render(strings.Repeat(" ", a.cols))
@@ -288,7 +288,7 @@ func (a *App) centre(s string) string {
 	return strings.Join(out, "\n")
 }
 
-// rows pads every line to the same width so the block has one background.
+// pad every line to the same width so the block has one background
 func rows(width int, lines ...string) string {
 	for i, l := range lines {
 		lines[i] = l + hud.Render(strings.Repeat(" ", max(width-lipgloss.Width(l), 0)))

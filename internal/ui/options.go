@@ -30,7 +30,7 @@ var pitches = []struct {
 
 var minutes = []int{2, 3, 5}
 
-// options is everything the menu can change, plus what the command line set.
+// everything the menu can change, plus what the command line set
 type Options struct {
 	Level      ai.Level
 	Home, Away int // index into Teams

@@ -94,17 +94,17 @@ func (s *State) move(key string, now int) {
 	s.until[opposite(d)] = 0
 }
 
-// release handles a key coming up. only called in release mode.
+// only called in release mode
 func (s *State) Release(key string) {
 	if d, ok := dirs[key]; ok {
 		s.held[d] = false
 	}
 }
 
-// clear drops every held key, e.g. when the window loses focus.
+// drop every held key, e.g. when the window loses focus
 func (s *State) Clear() { *s = State{release: s.release} }
 
-// action builds this tick's action and clears one-shot buttons.
+// this tick's action. one-shot buttons are cleared.
 func (s *State) Action(now int) sim.Action {
 	var on [4]bool
 	for d := range on {

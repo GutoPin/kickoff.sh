@@ -70,7 +70,7 @@ const (
 	FullTime
 )
 
-// action is what one player wants to do this tick.
+// what one player wants to do this tick
 type Action struct {
 	Move   Vec // direction, length 0..1
 	Sprint bool
@@ -98,13 +98,15 @@ type Player struct {
 	down  int // ticks until back on his feet
 }
 
-// sliding reports whether the player is mid tackle or still on the ground.
+// mid tackle or still on the ground
 func (p *Player) Sliding() bool { return p.slide > 0 || p.down > 0 }
 
 type Ball struct {
 	Pos, Vel Vec
 	Owner    int // player index, -1 when loose
 	Last     int // last player to touch it, -1 at kickoff
+
+	shot bool // still travelling from a shot at goal
 }
 
 type World struct {
@@ -125,8 +127,7 @@ type World struct {
 	rng    *rand.Rand
 }
 
-// new sets up a world with one free player per entry in teams. team 0
-// attacks the right hand goal.
+// one free player per entry in teams. team 0 attacks the right hand goal.
 func New(seed uint64, teams []int) *World {
 	w := &World{Length: DefaultLength, rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
 	for _, t := range teams {
@@ -136,7 +137,7 @@ func New(seed uint64, teams []int) *World {
 	return w
 }
 
-// kickoff restarts from the centre spot with team on the ball.
+// restart from the centre spot with team on the ball
 func (w *World) kickoff(team int) {
 	w.Ball = Ball{Pos: Vec{W / 2, H / 2}, Owner: -1, Last: -1}
 	for i := range w.Players {
@@ -159,7 +160,7 @@ func (w *World) kickoff(team int) {
 	w.emit(Event{Kind: Kickoff, Team: team, Player: -1})
 }
 
-// clone copies the world for drawing later. it shares the rng, so don't step it.
+// a copy for drawing later. it shares the rng, so don't step it.
 func (w *World) Clone() *World {
 	c := *w
 	c.Players = append([]Player(nil), w.Players...)
@@ -167,7 +168,7 @@ func (w *World) Clone() *World {
 	return &c
 }
 
-// step advances one tick. acts[i] drives player i; missing entries stand still.
+// one tick. acts[i] drives player i; missing entries stand still.
 func (w *World) Step(acts []Action) {
 	w.Tick++
 	w.Events = w.Events[:0]
@@ -202,7 +203,7 @@ func (w *World) Step(acts []Action) {
 	}
 }
 
-// hash sums up the whole state, for checking that two runs match.
+// sums up the whole state, for checking that two runs match
 func (w *World) Hash() uint64 {
 	h := fnv.New64a()
 	put := func(fs ...float64) {

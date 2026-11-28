@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -26,6 +28,7 @@ Usage:
   kickoff --demo          cpu against cpu, until you leave
   kickoff replay FILE     watch a match saved with --record
   kickoff sim             play matches without a screen and print the stats
+  kickoff update          install the latest version from the main branch
 
 Flags:
   --level L      easy, normal or hard (default normal)
@@ -95,6 +98,12 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		if err := update(); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "replay" {
 		if len(os.Args) != 3 {
 			fail(fmt.Errorf("usage: kickoff replay FILE"))
@@ -120,7 +129,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("kickoff", version)
+		fmt.Println("kickoff", fullVersion())
 		return
 	}
 	lv := slices.Index(ai.Levels, *level)
@@ -133,6 +142,39 @@ func main() {
 		o.Seed = uint64(time.Now().UnixNano())
 	}
 	run(ui.NewApp(o))
+}
+
+// installs come straight from the main branch, so the number alone doesn't
+// say which build this is: add the commit.
+func fullVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return version
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" && len(s.Value) >= 7 {
+			return version + " (" + s.Value[:7] + ")"
+		}
+	}
+	// go install records the module version, which names the commit
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return version + " (" + v + ")"
+	}
+	return version
+}
+
+// go's proxy and checksum database can lag behind a fresh push, so skip
+// them for this module only.
+func update() error {
+	fmt.Println("kickoff", fullVersion())
+	cmd := exec.Command("go", "install", "github.com/GutoPin/kickoff.sh/cmd/kickoff@main")
+	cmd.Env = append(os.Environ(), "GOPRIVATE=github.com/GutoPin/kickoff.sh")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("go install failed (%v); updating needs Go 1.26 or newer and git", err)
+	}
+	fmt.Println("updated to the latest main")
+	return nil
 }
 
 func run(app *ui.App) {
