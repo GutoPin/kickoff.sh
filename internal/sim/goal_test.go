@@ -61,7 +61,8 @@ func TestWideShotBouncesOffTheWall(t *testing.T) {
 
 func TestPost(t *testing.T) {
 	w := New(1, []int{0})
-	shootFrom(w, Vec{80, H/2 - GoalHalf}, Vec{1, 0})
+	// set the ball rolling by hand, a real shot would be pulled inside
+	w.Ball = Ball{Pos: Vec{80, H/2 - GoalHalf}, Vel: Vec{2, 0}, Owner: -1, Last: 0}
 	hit := false
 	for range 40 {
 		w.Step(nil)

@@ -8,15 +8,40 @@ const (
 	Shot
 	Goal
 	Post
+	Tackle
+	Save
 	Whistle // full time
 )
 
-// event is something the narrator or the stats might care about. player is
-// -1 when nobody in particular did it.
+// player is -1 when nobody in particular did it.
 type Event struct {
 	Kind   EventKind
 	Player int
 	Team   int
 }
 
-func (w *World) emit(e Event) { w.Events = append(w.Events, e) }
+type Stats struct {
+	Possession int // ticks
+	Shots      int
+	Passes     int
+	Tackles    int
+	Saves      int
+}
+
+func (w *World) emit(e Event) {
+	w.Events = append(w.Events, e)
+	if e.Team < 0 {
+		return
+	}
+	s := &w.Stats[e.Team]
+	switch e.Kind {
+	case Pass:
+		s.Passes++
+	case Shot:
+		s.Shots++
+	case Tackle:
+		s.Tackles++
+	case Save:
+		s.Saves++
+	}
+}

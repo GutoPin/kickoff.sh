@@ -35,15 +35,53 @@ func (w *World) moveBall() {
 		return
 	}
 
-	// first player in reach who can keep it under control takes it
+	w.touchBall()
+}
+
+// the nearest player in reach takes the ball if he can control it. a ball
+// too fast for him bounces off his body, or off a keeper's gloves.
+func (w *World) touchBall() {
+	b := &w.Ball
+	best, bestD := -1, 0.0
 	for i := range w.Players {
 		p := &w.Players[i]
-		if p.noKick > 0 || p.Pos.Dist(b.Pos) > reach || b.Vel.Sub(p.Vel).Len() > controlMax {
+		if p.noKick > 0 || p.Sliding() {
 			continue
 		}
-		b.Owner, b.Last = i, i
-		break
+		if d := p.Pos.Dist(b.Pos); d <= w.reachOf(p) && (best < 0 || d < bestD) {
+			best, bestD = i, d
+		}
 	}
+	if best < 0 {
+		return
+	}
+	p := &w.Players[best]
+	keeping := w.reachOf(p) == keeperReach
+	limit := controlMax
+	if keeping {
+		limit = keeperControl
+	}
+	shot := b.Last >= 0 && w.Players[b.Last].Team != p.Team && b.Vel.Len() > 1.0
+	rel := b.Vel.Sub(p.Vel)
+	if rel.Len() <= limit {
+		b.Owner, b.Last = best, best
+	} else if n := b.Pos.Sub(p.Pos).Norm(); (keeping || bestD < PlayerRadius+BallRadius) && rel.Dot(n) < 0 {
+		b.Vel = b.Vel.Sub(n.Scale(float64(2 * b.Vel.Dot(n)))).Scale(deflect)
+		b.Last = best
+	} else {
+		return
+	}
+	if keeping && shot {
+		w.emit(Event{Kind: Save, Player: best, Team: p.Team})
+	}
+}
+
+// keepers reach further, but only inside their own box
+func (w *World) reachOf(p *Player) float64 {
+	if p.Role == Keeper && math.Abs(p.Pos.X-OwnGoal(p.Team).X) < 13 && math.Abs(p.Pos.Y-H/2) < 14 {
+		return keeperReach
+	}
+	return reach
 }
 
 // inNet keeps the ball inside the goal and scores it once it is all the way over.

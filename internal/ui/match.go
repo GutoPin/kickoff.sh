@@ -33,7 +33,9 @@ type Match struct {
 }
 
 func NewMatch(seed uint64) *Match {
-	return &Match{world: sim.New(seed, []int{0}), human: 0}
+	m := &Match{world: sim.NewMatch(seed)}
+	m.human = pickHuman(m.world, 0, -1)
+	return m
 }
 
 func (m *Match) Init() tea.Cmd { return tick() }
@@ -66,6 +68,7 @@ func (m *Match) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.last = now
 		for m.acc >= step {
 			acts := make([]sim.Action, len(m.world.Players))
+			m.human = pickHuman(m.world, 0, m.human)
 			acts[m.human] = m.keys.Action(m.world.Tick)
 			m.world.Step(acts)
 			m.acc -= step
@@ -115,11 +118,28 @@ func (m *Match) View() tea.View {
 	if m.keys.Releases() {
 		mode = "keys: release"
 	}
-	bottom := bar(m.cols, dim.Render(" wasd move · j pass · k shoot · space sprint · q quit"), "", dim.Render(mode+" "))
+	bottom := bar(m.cols, dim.Render(" wasd move · j pass · k shoot · l tackle · space sprint · q quit"), "", dim.Render(mode+" "))
 
 	f := render.Fit(m.cols, m.rows-2)
 	v.SetContent(top + "\n" + render.Pitch(m.world, f, render.Default, m.human) + "\n" + bottom)
 	return v
+}
+
+// pickHuman says who the human should control: whoever has the ball, else
+// the outfield player nearest to it. cur only loses control to someone
+// clearly closer, so it doesn't flicker between two players.
+func pickHuman(w *sim.World, team, cur int) int {
+	if o := w.Ball.Owner; o >= 0 && w.Players[o].Team == team {
+		return o
+	}
+	near := w.Nearest(team, w.Ball.Pos, true)
+	if cur < 0 || w.Players[cur].Role == sim.Keeper {
+		return near
+	}
+	if w.Players[near].Pos.Dist(w.Ball.Pos)+4 < w.Players[cur].Pos.Dist(w.Ball.Pos) {
+		return near
+	}
+	return cur
 }
 
 // bar lays out three pieces on one line: left, centred, right.

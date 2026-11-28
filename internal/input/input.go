@@ -36,7 +36,7 @@ type State struct {
 	order [4]int  // when each direction last went down, newest wins on conflict
 	n     int
 
-	pass, shoot, sprint bool
+	pass, shoot, sprint, tackle bool
 }
 
 // switch to real releases once the terminal confirms it sends them
@@ -51,6 +51,8 @@ func (s *State) Press(key string, now int) {
 		s.pass = true
 	case "k":
 		s.shoot = true
+	case "l":
+		s.tackle = true
 	case "space", " ":
 		s.sprint = true
 	default:
@@ -131,8 +133,8 @@ func (s *State) Action(now int) sim.Action {
 	if on[right] {
 		v.X++
 	}
-	a := sim.Action{Move: v.Norm(), Pass: s.pass, Shoot: s.shoot, Sprint: s.sprint}
-	s.pass, s.shoot, s.sprint = false, false, false
+	a := sim.Action{Move: v.Norm(), Pass: s.pass, Shoot: s.shoot, Sprint: s.sprint, Tackle: s.tackle}
+	s.pass, s.shoot, s.sprint, s.tackle = false, false, false, false
 	return a
 }
 

@@ -31,17 +31,27 @@ const (
 	sprintTicks = 60
 	sprintRest  = 180
 
-	reach      = 1.9 // centre distance at which a player can take the ball
-	controlMax = 1.3 // a ball faster than this, relative to the player, gets away
-	dribbleGap = 1.5
-	kickBuffer = 8   // ticks a kick press waits for the ball
-	looseReach = 2.5 // a loose ball this close can be kicked first time
+	reach         = 1.9 // centre distance at which a player can take the ball
+	controlMax    = 1.6 // a ball faster than this, relative to the player, bounces off
+	keeperReach   = 2.4
+	keeperControl = 2.0
+	deflect       = 0.45 // speed kept by a ball that hits a body
+	dribbleGap    = 1.5
+	kickBuffer    = 8   // ticks a kick press waits for the ball
+	looseReach    = 2.5 // a loose ball this close can be kicked first time
 
 	// both have to clearly outrun a sprinting kicker, or he runs straight
 	// back onto the ball and the kick looks like it never happened
 	shotSpeed = 2.0
-	passSpeed = 1.2
-	kickRest  = 24 // ticks before the kicker can touch the ball again
+	passSpeed = 1.2 // with nobody to aim at
+	passCone  = 0.6 // cosine of the widest angle a pass will bend to find a mate
+	aimRange  = 45  // shots from further out get no help finding the goal
+
+	slideTicks   = 14
+	slideSpeed   = 0.85
+	slideRecover = 22 // ticks on the ground after a slide
+	stun         = 25 // ticks a tackled player can't touch the ball
+	kickRest     = 24 // ticks before the kicker can touch the ball again
 
 	friction   = 0.985
 	bounce     = 0.7
@@ -66,12 +76,15 @@ type Action struct {
 	Sprint bool
 	Pass   bool
 	Shoot  bool
+	Tackle bool
 }
 
 type Player struct {
 	Pos, Vel Vec
 	Facing   Vec
 	Team     int
+	Role     Role
+	Home     Vec // formation spot, where the player lines up for kickoff
 
 	sprint int // ticks of sprint left
 	rest   int // ticks until sprint is ready
@@ -80,9 +93,13 @@ type Player struct {
 	// a kick pressed a moment before reaching the ball still happens
 	kickWait int
 	kickShot bool
+
+	slide int // ticks of slide left
+	down  int // ticks until back on his feet
 }
 
-func (p *Player) Sprinting() bool { return p.sprint > 0 }
+// sliding reports whether the player is mid tackle or still on the ground.
+func (p *Player) Sliding() bool { return p.slide > 0 || p.down > 0 }
 
 type Ball struct {
 	Pos, Vel Vec
@@ -96,6 +113,7 @@ type World struct {
 	Length  int // match length in ticks
 	Phase   Phase
 	Score   [2]int
+	Stats   [2]Stats
 	Players []Player
 	Ball    Ball
 
@@ -107,8 +125,8 @@ type World struct {
 	rng    *rand.Rand
 }
 
-// new sets up a world with one player per entry in teams. team 0 attacks
-// the right hand goal.
+// new sets up a world with one free player per entry in teams. team 0
+// attacks the right hand goal.
 func New(seed uint64, teams []int) *World {
 	w := &World{Length: DefaultLength, rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
 	for _, t := range teams {
@@ -127,15 +145,26 @@ func (w *World) kickoff(team int) {
 		if p.Team == 1 {
 			side = -1
 		}
-		x := W/2 - float64(side*6)
-		if p.Team == team {
-			x = W/2 - float64(side*2.5)
+		pos := p.Home
+		if p.Role == Free {
+			pos = Vec{W/2 - float64(side*6), H / 2}
 		}
-		p.Pos, p.Vel, p.Facing = Vec{x, H / 2}, Vec{}, Vec{side, 0}
-		p.noKick, p.kickWait = 0, 0
+		// one player of the side kicking off stands over the ball
+		if p.Team == team && (p.Role == Free || p.Role == Forward) {
+			pos = Vec{W/2 - float64(side*2.5), H / 2}
+		}
+		*p = Player{Pos: pos, Facing: Vec{side, 0}, Team: p.Team, Role: p.Role, Home: p.Home}
 	}
 	w.Phase = Playing
 	w.emit(Event{Kind: Kickoff, Team: team, Player: -1})
+}
+
+// clone copies the world for drawing later. it shares the rng, so don't step it.
+func (w *World) Clone() *World {
+	c := *w
+	c.Players = append([]Player(nil), w.Players...)
+	c.Events = nil
+	return &c
 }
 
 // step advances one tick. acts[i] drives player i; missing entries stand still.
@@ -162,7 +191,11 @@ func (w *World) Step(acts []Action) {
 		}
 		w.movePlayer(i, a)
 	}
+	w.separate()
 	w.moveBall()
+	if t := w.team(w.Ball.Last); w.Phase == Playing && t >= 0 {
+		w.Stats[t].Possession++
+	}
 	if w.Phase == Playing && w.Clock >= w.Length {
 		w.Phase = FullTime
 		w.emit(Event{Kind: Whistle, Player: -1, Team: -1})
@@ -178,7 +211,7 @@ func (w *World) Hash() uint64 {
 		}
 	}
 	for _, p := range w.Players {
-		put(p.Pos.X, p.Pos.Y, p.Vel.X, p.Vel.Y)
+		put(p.Pos.X, p.Pos.Y, p.Vel.X, p.Vel.Y, float64(p.slide), float64(p.down))
 	}
 	put(w.Ball.Pos.X, w.Ball.Pos.Y, w.Ball.Vel.X, w.Ball.Vel.Y, float64(w.Ball.Owner))
 	put(float64(w.Tick), float64(w.Clock), float64(w.Score[0]), float64(w.Score[1]))

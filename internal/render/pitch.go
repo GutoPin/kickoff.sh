@@ -101,7 +101,12 @@ func Pitch(w *sim.World, f Frame, t Theme, marked int) string {
 		}
 	}
 	for i, p := range w.Players {
-		dot(p.Pos, sim.PlayerRadius, t.Teams[p.Team])
+		c := t.Teams[p.Team]
+		if p.Role == sim.Keeper {
+			// keepers wear a paler shirt
+			c = RGB{c.R/2 + 110, c.G/2 + 110, c.B/2 + 110}
+		}
+		dot(p.Pos, sim.PlayerRadius, c)
 		if i == marked {
 			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
 		}
