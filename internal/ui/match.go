@@ -99,11 +99,20 @@ func (m *Match) Stand(s *Seat) {
 func (m *Match) assign() [2][]int {
 	w := m.world
 	var taken [2][]int
+	// a seat never takes the player a team mate is driving
+	held := func(i int, by *Seat) bool {
+		for _, o := range m.seats {
+			if o != by && o.player == i {
+				return true
+			}
+		}
+		return false
+	}
 	for _, s := range m.seats {
 		best, bestD := -1, 0.0
 		for i := range w.Players {
 			p := &w.Players[i]
-			if p.Team != s.Team || slices.Contains(taken[s.Team], i) {
+			if p.Team != s.Team || held(i, s) {
 				continue
 			}
 			d := p.Pos.Dist(w.Ball.Pos)
@@ -212,6 +221,9 @@ func (m *Match) say(events []sim.Event) {
 }
 
 func (m *Match) TeamName(team int) string {
+	if m.playback != nil && m.playback.Names[team] != "" {
+		return m.playback.Names[team]
+	}
 	if team == 0 {
 		return Teams[m.opts.Home].Name
 	}

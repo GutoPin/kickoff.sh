@@ -113,6 +113,20 @@ func TestControlFollowsTheBall(t *testing.T) {
 	}
 }
 
+func TestTeamMatesKeepTheirOwnPlayers(t *testing.T) {
+	m := NewOnline(DefaultOptions())
+	a, b := m.Sit(0), m.Sit(0)
+	w := m.world
+	m.assign()
+	// the ball goes to the player b is driving: a must not take him over
+	mine := b.player
+	w.Ball.Owner, w.Ball.Pos = mine, w.Players[mine].Pos
+	m.assign()
+	if b.player != mine || a.player == mine {
+		t.Fatalf("b had player %d with the ball, now a=%d b=%d", mine, a.player, b.player)
+	}
+}
+
 // a whole demo match: goals get replayed, the result shows up, the next one starts
 func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 	a := newApp(true)

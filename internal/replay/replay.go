@@ -17,6 +17,7 @@ type Recording struct {
 	Format  int
 	Seed    uint64
 	Length  int
+	Names   [2]string      // home and away, empty for the default teams
 	Actions [][]sim.Action // one row per tick
 }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,6 +25,7 @@ func Serve(addr, keyPath string) error {
 		return err
 	}
 	hub := NewHub()
+	var open atomic.Int32
 	srv, err := wish.NewServer(
 		wish.WithAddress(addr),
 		wish.WithHostKeyPath(keyPath),
@@ -40,6 +42,18 @@ func Serve(addr, keyPath string) error {
 				return s, bubbletea.MakeOptions(sess)
 			}),
 			activeterm.Middleware(),
+			// runs first: turn people away before giving them a program
+			func(next ssh.Handler) ssh.Handler {
+				return func(sess ssh.Session) {
+					if open.Add(1) > maxSessions {
+						open.Add(-1)
+						wish.Fatalln(sess, "kickoff: the server is full, try again later")
+						return
+					}
+					defer open.Add(-1)
+					next(sess)
+				}
+			},
 		),
 	)
 	if err != nil {

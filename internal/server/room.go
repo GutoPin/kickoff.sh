@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	maxRooms   = 64
-	maxMembers = 12 // players and spectators in one room
-	codeLen    = 4
-	Watching   = -1 // a member's team while spectating
+	maxRooms    = 64
+	maxSessions = 256
+	maxMembers  = 12 // players and spectators in one room
+	codeLen     = 4
+	Watching    = -1 // a member's team while spectating
 )
 
 var (

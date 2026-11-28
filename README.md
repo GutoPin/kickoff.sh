@@ -76,7 +76,7 @@ ssh -p 2222 yourname@the-server  # everyone else
 
 Open a room, 1 v 1 or 2 v 2, and pass its four letter code to your friends. Whoever joins after the shirts are taken watches. Shirts nobody takes are played by the CPU, and a player who drops out hands his shirt back to it.
 
-The match runs on the server and players only send keys, so there is no client to tamper with. There are no accounts either: anyone who can reach the port can play, and the name shown is whatever user name they typed in the `ssh` command. Without `--addr` the server only listens on localhost. The host key is created on the first run, in your config directory unless `--key` says otherwise.
+The match runs on the server and players only send keys, so there is no client to tamper with. There are no accounts: anyone who can reach the port can play, and the name shown is whatever user name they typed in the `ssh` command. A server takes up to 256 connections and 64 rooms. Without `--addr` the server only listens on localhost. The host key is created on the first run, in your config directory unless `--key` says otherwise.
 
 ## Write a bot
 
@@ -105,7 +105,7 @@ The buffer holds little endian 32-bit floats. Your team always attacks to the ri
 
 Buttons add up: 1 pass, 2 shoot, 4 tackle, 8 sprint.
 
-A bot gets 32 MB of memory and 20 ms per tick. It has no files, no network and no clock. One that crashes or runs out of time stops for the rest of the match and its players stand still.
+A bot gets 32 MB of memory and 20 ms per tick, and has no files, no network and no clock. If it crashes or runs out of time it stops for the rest of the match and its players stand still.
 
 [`examples/bots/chaser`](examples/bots/chaser/main.go) is a small bot in Go to start from. Build it and put it in a league with the built in CPU:
 
@@ -135,7 +135,7 @@ cpu:hard 3 - 1 cpu:normal
   4      chaser  6  0  0  6   2  44    0
 ```
 
-Every team plays every other at home and away. `--save` keeps a replay of each match, to watch with `kickoff replay replays/1-chaser-v-cpu-hard.kickoff`.
+Every team plays every other at home and away. `--save` keeps a replay of each match, to watch with `kickoff replay replays/1-chaser-v-cpu-hard.kickoff`. The league runs on your machine; there is no hosted one.
 
 ## Tuning the CPU with numbers
 

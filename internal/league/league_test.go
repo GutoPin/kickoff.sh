@@ -45,8 +45,9 @@ func TestLeagueTable(t *testing.T) {
 	if len(saved) != 12 {
 		t.Fatalf("want 12 replays, got %d", len(saved))
 	}
-	if _, err := replay.Load(saved[0]); err != nil {
-		t.Fatal(err)
+	rec, err := replay.Load(saved[0])
+	if err != nil || rec.Names[0] == "" || rec.Names[0] == rec.Names[1] {
+		t.Fatalf("replay should carry both team names: %+v, %v", rec.Names, err)
 	}
 }
 

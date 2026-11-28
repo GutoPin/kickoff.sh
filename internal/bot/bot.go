@@ -1,24 +1,5 @@
-// package bot runs a team written by somebody else: a webassembly module
-// that reads the state of the match and writes back what its players do.
-//
-// the module exports two functions:
-//
-//	buffer() i32   address of at least 256 bytes of its memory
-//	tick()         called 60 times a second
-//
-// before each tick the host writes 50 little endian f32 at buffer, and after
-// it reads 15 back from the same place. the bot always attacks to the right:
-// the host mirrors the pitch for the away side.
-//
-//	in   0 ticks played     1 match length    2 our goals    3 their goals
-//	     4 ball x  5 ball y  6 ball vx  7 ball vy
-//	     8 who has the ball: -1 nobody, 0-4 ours, 5-9 theirs      9 unused
-//	     10.. ten players, four floats each: x, y, vx, vy.
-//	          ours first, keeper in front, then theirs
-//	out  five players, three floats each: move x, move y, buttons
-//	     buttons: 1 pass, 2 shoot, 4 tackle, 8 sprint, added up
-//
-// the pitch is 100 by 56, goals at x=0 and x=100 between y=21 and y=35.
+// package bot runs a team written by somebody else as a webassembly module.
+// the readme has the layout of the buffer it reads and writes.
 package bot
 
 import (
@@ -36,11 +17,13 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
+// a variable so tests on slow machines can give bots more time
+var TickLimit = 20 * time.Millisecond
+
 const (
 	memPages  = 512 // 32 MB
 	maxFile   = 16 << 20
 	loadLimit = 10 * time.Second
-	TickLimit = 20 * time.Millisecond
 
 	inFloats  = 50
 	outFloats = 15

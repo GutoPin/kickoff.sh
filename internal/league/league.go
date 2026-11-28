@@ -112,6 +112,7 @@ func Run(entries []Entry, c Config) ([]Row, error) {
 
 func (c Config) match(entries []Entry, rows []Row, h, a, round int, seed uint64) error {
 	rec := replay.New(seed, c.Minutes*60*sim.Hz)
+	rec.Names = [2]string{entries[h].Name, entries[a].Name}
 	w := rec.World()
 	var sides [2]team
 	var bots [2]*bot.Bot

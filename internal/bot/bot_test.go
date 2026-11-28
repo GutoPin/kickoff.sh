@@ -4,8 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GutoPin/kickoff.sh/internal/ai"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
@@ -35,6 +37,9 @@ func play(w *sim.World, home, away interface {
 }
 
 func TestExampleBotPlaysBothSides(t *testing.T) {
+	// this test is about playing, not about speed: a busy ci runner can stall
+	TickLimit = 2 * time.Second
+	defer func() { TickLimit = 20 * time.Millisecond }()
 	path := chaser(t)
 	for team := range 2 {
 		b, err := Load(path, team)
@@ -107,5 +112,15 @@ func TestLoadRejectsWhatIsNotABot(t *testing.T) {
 	}
 	if _, err := Load(filepath.Join(dir, "missing.wasm"), 0); err == nil {
 		t.Fatal("loaded a file that isn't there")
+	}
+}
+
+func TestBotAskingForTooMuchMemoryIsRefused(t *testing.T) {
+	// the spinner again, but its memory starts at 600 pages, over the limit
+	greedy := slices.Concat(spinner[:23], []byte{0x05, 0x04, 0x01, 0x00, 0xd8, 0x04}, spinner[28:])
+	path := filepath.Join(t.TempDir(), "greedy.wasm")
+	os.WriteFile(path, greedy, 0o644)
+	if _, err := Load(path, 0); err == nil {
+		t.Fatal("a bot that wants more than the memory limit should not load")
 	}
 }
