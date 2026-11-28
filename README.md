@@ -22,7 +22,9 @@ The pitch is drawn with half blocks (`▀`), two pixels per character cell, and 
 go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 ```
 
-Requires Go 1.26 or newer and a terminal with 24-bit colour. So far it has only been run on Linux, under WSL.
+Requires Go 1.26 or newer. Without Go, the [releases page](https://github.com/GutoPin/kickoff.sh/releases) has binaries for Linux, macOS and Windows: unpack one and put `kickoff` on your `PATH`.
+
+Either way it needs a terminal with 24-bit colour. So far it has only been run on Linux, under WSL; the macOS and Windows binaries are built but untested.
 
 ```sh
 kickoff --version   # version and the commit it was built from
