@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/GutoPin/kickoff.sh/internal/ai"
+	"github.com/GutoPin/kickoff.sh/internal/league"
 	"github.com/GutoPin/kickoff.sh/internal/narrate"
 	"github.com/GutoPin/kickoff.sh/internal/replay"
 	"github.com/GutoPin/kickoff.sh/internal/server"
@@ -31,6 +32,7 @@ Usage:
   kickoff replay FILE     watch a match saved with --record
   kickoff sim             play matches without a screen and print the stats
   kickoff serve           host matches over ssh (--addr HOST:PORT, --key FILE)
+  kickoff league TEAM...  a league between bots (file.wasm) and cpu:easy|normal|hard
   kickoff update          install the latest version from the main branch
 
 Flags:
@@ -41,6 +43,7 @@ Flags:
   --version
 
 sim flags: --matches N --seed N --home L --away L --minutes N
+league flags: --rounds N --minutes N --seed N --save DIR
 `
 
 // headless matches, cpu against cpu, to tune the ai with numbers
@@ -94,6 +97,35 @@ func runSim(args []string) error {
 	return nil
 }
 
+// bots and cpu teams, everybody against everybody
+func runLeague(args []string) error {
+	fs := flag.NewFlagSet("league", flag.ExitOnError)
+	c := league.Config{Log: os.Stdout}
+	fs.IntVar(&c.Rounds, "rounds", 1, "times each pair meets at each ground")
+	fs.IntVar(&c.Minutes, "minutes", 3, "match length")
+	fs.Uint64Var(&c.Seed, "seed", 1, "seed of the first match")
+	fs.StringVar(&c.Save, "save", "", "directory for a replay of every match")
+	fs.Parse(args)
+	if c.Rounds < 1 || c.Minutes < 1 {
+		return fmt.Errorf("rounds and minutes at least 1")
+	}
+	var entries []league.Entry
+	for _, arg := range fs.Args() {
+		e, err := league.Parse(arg)
+		if err != nil {
+			return err
+		}
+		entries = append(entries, e)
+	}
+	rows, err := league.Run(entries, c)
+	if err != nil {
+		return err
+	}
+	fmt.Println()
+	league.Print(os.Stdout, rows)
+	return nil
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "sim" {
 		if err := runSim(os.Args[2:]); err != nil {
@@ -103,6 +135,12 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		if err := update(); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "league" {
+		if err := runLeague(os.Args[2:]); err != nil {
 			fail(err)
 		}
 		return
