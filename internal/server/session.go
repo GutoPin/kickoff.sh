@@ -31,6 +31,7 @@ type session struct {
 	note       string // why the last thing didn't work
 	mute       bool
 	bells      int // how many of the match's bells have been rung
+	heard      *ui.Match
 	cols, rows int
 }
 
@@ -62,8 +63,13 @@ func (s *session) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		ring := false
 		s.locked(func() {
 			n := 0
+			var m *ui.Match
 			if s.room != nil && s.room.match != nil {
-				n = s.room.match.Bells()
+				m, n = s.room.match, s.room.match.Bells()
+			}
+			// somebody who walks in mid match doesn't get the goals he missed
+			if m != s.heard {
+				s.heard, s.bells = m, n
 			}
 			ring, s.bells = n > s.bells && !s.mute, n
 		})

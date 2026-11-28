@@ -153,6 +153,10 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 		if k == "esc" || (k == "q" && a.match.watching()) {
 			return a.leave()
 		}
+		// a held p would flick the pause on and off
+		if k == "p" && repeat {
+			break
+		}
 		a.match.Press(a.seat, k)
 	case onResult:
 		switch k {

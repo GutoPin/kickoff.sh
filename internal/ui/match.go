@@ -23,6 +23,7 @@ const (
 
 	replayLen   = 150 // ticks shown again after a goal
 	replayDelay = 80  // ticks of celebration before the replay
+	replayTail  = 30  // ticks after the goal that make it into the replay
 	replaySlow  = 2   // real ticks per replayed tick
 	lineTicks   = 180 // how long a line of commentary stays up
 	overTicks   = 120 // pause on the final whistle before the result
@@ -41,6 +42,7 @@ type Match struct {
 	// the last few seconds, for the goal replay
 	history  []*sim.World
 	replayAt int
+	clip     []*sim.World // cut soon after the goal, shown once the cheering ends
 	frames   []*sim.World
 	frame    int
 
@@ -217,8 +219,11 @@ func (m *Match) Tick() {
 	if len(m.history) > replayLen {
 		m.history = m.history[1:]
 	}
+	if w.Tick == m.replayAt-replayDelay+replayTail {
+		m.clip = append([]*sim.World(nil), m.history...)
+	}
 	if w.Tick == m.replayAt {
-		m.frames, m.frame = append([]*sim.World(nil), m.history...), 0
+		m.frames, m.frame = m.clip, 0
 	}
 }
 
@@ -306,7 +311,12 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	case m.online:
 		help = " wasd move · j pass · k shoot · l tackle · space sprint · esc leave"
 	}
-	bottom := bar(cols, dim.Render(tr(help)), "", dim.Render(mode+" "))
+	// on a narrow screen the help loses items from the end, never the mode
+	help = tr(help)
+	for lipgloss.Width(help)+lipgloss.Width(mode)+2 > cols && strings.Contains(help, " · ") {
+		help = help[:strings.LastIndex(help, " · ")]
+	}
+	bottom := bar(cols, dim.Render(help), "", dim.Render(mode+" "))
 
 	marked, target := -1, -1
 	if s != nil && m.frames == nil {

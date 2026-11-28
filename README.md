@@ -47,12 +47,12 @@ kickoff
 | `p` | Pause |
 | `esc` | Back to the menu |
 
-You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. The yellow dot is over the player you control; while you have the ball, a white dot is over the team mate a pass would go to.
+You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. The yellow dot is over the player you control; while you have the ball, a yellow bar is over the team mate a pass would go to.
 
 The menu sets the level (easy, normal, hard), both shirts, the pitch, the length of the match, the language (English, Spanish or Portuguese) and whether goals ring the terminal bell. It remembers what you picked, in `kickoff/config.json` under your config directory.
 
 ```sh
-kickoff --level hard --lang es   # this time only, whatever the menu remembers
+kickoff --level hard --lang es   # start the menu with these picked, and remember them
 kickoff --demo                   # cpu against cpu, until you leave
 kickoff --seed 3                 # the same kickoff and the same cpu mistakes every time
 ```

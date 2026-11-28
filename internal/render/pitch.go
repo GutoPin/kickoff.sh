@@ -112,7 +112,10 @@ func Pitch(w *sim.World, f Frame, t Theme, marked, target int, banner string) st
 			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
 		}
 		if i == target {
-			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Line)
+			// a bar in the marker's colour: a dot is you, a bar is your pass
+			for _, dx := range []float64{-1, 0, 1} {
+				dot(p.Pos.Add(sim.Vec{X: dx, Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
+			}
 		}
 	}
 	dot(w.Ball.Pos, sim.BallRadius, t.Ball)

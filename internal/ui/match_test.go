@@ -221,12 +221,39 @@ func TestGoalIsCelebrated(t *testing.T) {
 	if m.Bells() != 1 {
 		t.Fatalf("a goal should ring once, got %d", m.Bells())
 	}
+	scored := m.world.Tick
 	// the banner paints gold pixels the plain pitch doesn't have
 	gold := "255;210;63"
 	with := strings.Count(m.View(120, 40, nil, false), gold)
 	m.replayAt = -1
 	if without := strings.Count(m.View(120, 40, nil, false), gold); with <= without {
 		t.Fatalf("no banner: %d gold cells with, %d without", with, without)
+	}
+	// the replay is the build up, not the ball lying in the net
+	m.replayAt = scored + replayDelay
+	for m.frames == nil {
+		m.Tick()
+	}
+	at := 0
+	for i, f := range m.frames {
+		if f.Tick == scored {
+			at = i
+		}
+	}
+	if at < len(m.frames)*2/3 {
+		t.Fatalf("the goal is frame %d of %d, too early in the replay", at, len(m.frames))
+	}
+}
+
+func TestNarrowScreenKeepsTheKeyMode(t *testing.T) {
+	for _, lang := range []string{"en", "es", "pt"} {
+		o := DefaultOptions()
+		o.Lang = lang
+		m := NewMatch(o)
+		lines := strings.Split(m.View(80, 24, m.seats[0], false), "\n")
+		if last := lines[len(lines)-1]; !strings.Contains(last, "keys: repeat") {
+			t.Errorf("%s: the mode fell off an 80 column screen: %q", lang, last)
+		}
 	}
 }
 
