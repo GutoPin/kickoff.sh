@@ -127,6 +127,10 @@ func runLeague(args []string) error {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "help" {
+		fmt.Print(usage)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "sim" {
 		if err := runSim(os.Args[2:]); err != nil {
 			fail(err)
