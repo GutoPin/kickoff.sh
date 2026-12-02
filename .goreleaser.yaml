@@ -14,5 +14,9 @@ archives:
       - goos: windows
         formats: [zip]
 
+changelog:
+  filters:
+    exclude: ["^docs", "^ci", "^chore", "^test"]
+
 checksum:
   name_template: checksums.txt
