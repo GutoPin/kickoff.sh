@@ -27,6 +27,9 @@ const (
 	replaySlow  = 2   // real ticks per replayed tick
 	lineTicks   = 180 // how long a line of commentary stays up
 	overTicks   = 120 // pause on the final whistle before the result
+	holdTicks   = 110 // everybody waits in formation before a kickoff
+	goTicks     = 35  // the end of that wait, when it says go
+	waitTicks   = 180 // how long a human kicking off may take after that
 )
 
 type Match struct {
@@ -49,6 +52,10 @@ type Match struct {
 	line      string
 	lineUntil int
 	over      int // ticks since full time
+	hold      int // ticks left before the kickoff
+	wait      int // ticks a human has had to take it
+	kicker    int // team kicking off
+	anim      int // counts every tick, for what moves on its own
 
 	online bool // several people share it, so nobody can pause it
 	paused bool
@@ -99,6 +106,7 @@ func (m *Match) Bells() int { return m.bells }
 func (m *Match) Sit(team int) *Seat {
 	s := &Seat{Team: team, player: -1}
 	m.seats = append(m.seats, s)
+	m.assign()
 	return s
 }
 
@@ -171,8 +179,16 @@ func (m *Match) Press(s *Seat, k string) {
 	if m.frames != nil {
 		// any action key skips the replay
 		if k == "j" || k == "k" || k == "l" || k == "space" || k == "enter" {
-			m.frames = nil
+			m.endReplay()
 		}
+		return
+	}
+	// before the kickoff there is nothing to kick, but a direction that is
+	// held down has to count once play starts
+	if m.hold > 0 && m.hold <= goTicks && s != nil && s.Team == m.kicker {
+		m.hold = 0
+	}
+	if m.hold > 0 && (s == nil || !s.Keys.Releases() || !input.IsMove(k)) {
 		return
 	}
 	if s != nil {
@@ -180,23 +196,45 @@ func (m *Match) Press(s *Seat, k string) {
 	}
 }
 
+// what is left of the goal has been seen, so go straight to the kickoff
+func (m *Match) endReplay() {
+	m.frames = nil
+	for m.world.Phase == sim.Scored {
+		m.advance()
+	}
+}
+
 // one sixtieth of a second of either the match or the replay
 func (m *Match) Tick() {
+	m.anim++
 	if m.paused {
 		return
 	}
 	if m.frames != nil {
 		if m.frame++; m.frame >= len(m.frames)*replaySlow {
-			m.frames = nil
+			m.endReplay()
 		}
 		return
 	}
-	w := m.world
-	if w.Phase == sim.FullTime {
+	if m.world.Phase == sim.FullTime {
 		m.over++
 		return
 	}
+	if m.hold > 0 {
+		// nobody runs at the ball until the human whose kickoff it is moves
+		if m.hold == 1 && m.wait < waitTicks && slices.ContainsFunc(m.seats, func(s *Seat) bool { return s.Team == m.kicker }) {
+			m.wait++
+			return
+		}
+		m.hold--
+		return
+	}
+	m.advance()
+}
 
+// one tick of the match itself
+func (m *Match) advance() {
+	w := m.world
 	var acts []sim.Action
 	if m.playback != nil {
 		if w.Tick < len(m.playback.Actions) {
@@ -233,6 +271,10 @@ func (m *Match) World() *sim.World { return m.world }
 func (m *Match) say(events []sim.Event) {
 	w := m.world
 	for _, e := range events {
+		if e.Kind == sim.Kickoff {
+			m.hold, m.wait, m.kicker = holdTicks, 0, e.Team
+			m.assign()
+		}
 		if e.Kind == sim.Goal {
 			m.replayAt, m.scorer = w.Tick+replayDelay, e.Team
 		}
@@ -294,9 +336,9 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 
 	secs := shown.Clock / sim.Hz
 	name := func(i int) string {
-		return bold.Foreground(lipgloss.Color(m.theme.Teams[i].String())).Render(strings.ToUpper(m.TeamName(i)))
+		return plate(m.theme.Teams[i], strings.ToUpper(m.TeamName(i)))
 	}
-	score := name(0) + bold.Render(fmt.Sprintf("  %d - %d  ", shown.Score[0], shown.Score[1])) + name(1)
+	score := name(0) + bold.Render(fmt.Sprintf(" %d - %d ", shown.Score[0], shown.Score[1])) + name(1)
 	top := bar(cols, bold.Render(fmt.Sprintf(" %02d:%02d", secs/60, secs%60)), score, status)
 
 	help, mode := " wasd move · j pass · k shoot · l tackle · space sprint · p pause · esc menu", "keys: repeat"
@@ -327,7 +369,7 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	}
 	// a goal: the word across the pitch and the grass pulsing in the
 	// scorers' colour until the replay starts
-	theme, banner := m.theme, ""
+	theme, banner, shout, film := m.theme, "", "", ""
 	if left := m.replayAt - w.Tick; m.frames == nil && left > 0 && w.Phase == sim.Scored {
 		banner = tr("GOAL")
 		if left > replayDelay-48 && left/8%2 == 0 {
@@ -339,7 +381,25 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 			theme.Grass, theme.GrassAlt = mix(theme.Grass), mix(theme.GrassAlt)
 		}
 	}
-	return top + "\n" + render.Pitch(shown, render.Fit(cols, rows-2), theme, marked, target, banner) + "\n" + bottom
+	switch {
+	case m.paused:
+		banner = tr("PAUSED")
+	case m.frames != nil:
+		film = tr("REPLAY")
+	case w.Phase == sim.FullTime:
+		banner = tr("FULL TIME")
+	case m.hold > goTicks:
+		shout = tr("READY")
+	case m.hold > 0:
+		shout = tr("GO!")
+	}
+	view := render.View{Player: marked, Target: target, Banner: banner, Shout: shout, Replay: film, Cheer: w.Phase == sim.Scored, Frame: m.anim}
+	return top + "\n" + render.Pitch(shown, render.Fit(cols, rows-2), theme, view) + "\n" + bottom
+}
+
+// a name on a block of its team's colour
+func plate(c render.RGB, s string) string {
+	return bold.Foreground(bg).Background(lipgloss.Color(c.String())).Render(" " + s + " ")
 }
 
 // three pieces on one line: left, centred, right

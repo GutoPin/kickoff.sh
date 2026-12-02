@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/GutoPin/kickoff.sh/internal/render"
 	"github.com/GutoPin/kickoff.sh/internal/replay"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
@@ -49,9 +50,10 @@ func newApp(demo bool) *App {
 
 func TestMenuStartsAMatch(t *testing.T) {
 	a := newApp(false)
-	if a.screen != onMenu || !strings.Contains(a.View().Content, "kickoff.sh") {
+	if a.screen != onMenu || !strings.Contains(a.View().Content, "HOW TO PLAY") {
 		t.Fatal("should open on the menu")
 	}
+	press(a, "down") // how to play
 	press(a, "down") // level
 	press(a, "right")
 	if a.opts.Level != 2 {
@@ -79,6 +81,7 @@ func TestShootKey(t *testing.T) {
 	a := newApp(false)
 	press(a, "enter")
 	m := a.match
+	run(a, holdTicks)
 	press(a, "d")
 	run(a, 25)
 	if m.world.Ball.Owner != a.seat.player {
@@ -138,7 +141,7 @@ func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 	a.start()
 	first := a.match
 	sawReplay, sawResult := false, false
-	for i := 0; i < 4*60*sim.Hz && a.match == first; i++ {
+	for i := 0; i < 10*60*sim.Hz && a.match == first; i++ {
 		run(a, 1)
 		if first.frames != nil {
 			sawReplay = true
@@ -167,7 +170,7 @@ func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 	// watching it back ends on the same score
 	b := NewReplay(DefaultOptions(), rec)
 	b.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	for i := 0; i < 4*60*sim.Hz && b.screen == onMatch; i++ {
+	for i := 0; i < 10*60*sim.Hz && b.screen == onMatch; i++ {
 		run(b, 1)
 	}
 	if b.match.world.Score != first.world.Score {
@@ -193,15 +196,21 @@ func TestMenuAndControlsFitTheSmallestScreen(t *testing.T) {
 		o.Lang = lang
 		a := NewApp(o)
 		a.Update(tea.WindowSizeMsg{Width: 40, Height: 18})
-		for _, s := range []screen{onMenu, onControls} {
+		a.lesson = newTutorial(0, false)
+		for i := range len(lessons) + 2 {
+			s := onMenu
+			if i > 0 {
+				s, a.lesson.page = onTutorial, i-1
+				a.lesson.reset()
+			}
 			a.screen = s
 			lines := strings.Split(a.View().Content, "\n")
 			if len(lines) != 18 {
-				t.Errorf("%s: screen %d is %d lines tall", lang, s, len(lines))
+				t.Errorf("%s: screen %d is %d lines tall", lang, i, len(lines))
 			}
 			for _, l := range lines {
 				if w := lipgloss.Width(l); w > 40 {
-					t.Errorf("%s: screen %d is %d wide: %q", lang, s, w, l)
+					t.Errorf("%s: screen %d is %d wide: %q", lang, i, w, l)
 				}
 			}
 		}
@@ -211,20 +220,136 @@ func TestMenuAndControlsFitTheSmallestScreen(t *testing.T) {
 			}
 		}
 	}
-	// the menu item opens it and any key closes it
-	a := NewApp(DefaultOptions())
-	a.cursor = slices.Index(menu, "controls")
-	a.key("enter", false)
-	if a.screen != onControls {
-		t.Fatal("controls did not open")
+}
+
+// the scenes have to keep showing what they say they show
+func TestLessonsDoWhatTheySay(t *testing.T) {
+	for i, l := range lessons {
+		tu := newTutorial(i, false)
+		for range l.ticks - 1 {
+			tu.tick()
+			if tu.nice > 0 {
+				break
+			}
+		}
+		if tu.nice == 0 {
+			t.Errorf("%s: the scene ends before it happens", l.name)
+		}
+		if l.name == "pass" {
+			for range 60 {
+				tu.tick()
+			}
+			if o := tu.world.Ball.Owner; o != 1 {
+				t.Errorf("the pass did not arrive, owner %d", o)
+			}
+		}
 	}
-	if a.key("x", false); a.screen != onMenu {
-		t.Fatal("controls did not close")
+}
+
+func TestTutorialKeys(t *testing.T) {
+	a := NewApp(DefaultOptions())
+	a.cursor = slices.Index(menu, "how to play")
+	a.key("enter", false)
+	if a.screen != onTutorial || a.lesson.yours {
+		t.Fatal("should open showing the first lesson")
+	}
+	// a game key takes the player over
+	a.key("d", false)
+	x := a.lesson.world.Players[0].Pos.X
+	for range 20 {
+		a.tick()
+	}
+	if !a.lesson.yours || a.lesson.world.Players[0].Pos.X <= x {
+		t.Fatal("d should run the player to the right")
+	}
+	for range len(lessons) {
+		a.key("enter", false)
+	}
+	if a.screen != onTutorial || a.lesson.yours {
+		t.Fatal("the last page lists the keys")
+	}
+	a.key("backspace", false)
+	if a.lesson.page != len(lessons)-1 {
+		t.Fatalf("backspace went to page %d", a.lesson.page)
+	}
+	a.key("esc", false)
+	if a.screen != onMenu {
+		t.Fatal("esc should leave")
+	}
+}
+
+func TestKickoffWaitsInFormation(t *testing.T) {
+	m := NewMatch(DefaultOptions())
+	if m.seats[0].player < 0 {
+		t.Fatal("no player marked while waiting")
+	}
+	for range holdTicks - goTicks - 1 {
+		m.Press(m.seats[0], "k")
+		m.Tick()
+	}
+	w := m.world
+	if w.Tick != 0 || w.Clock != 0 {
+		t.Fatalf("play started early: tick %d", w.Tick)
+	}
+	for i, p := range w.Players {
+		if side := p.Pos.X - sim.W/2; side*sim.Attack(p.Team) > 0 {
+			t.Errorf("player %d starts in the other half", i)
+		}
+	}
+	if w.Ball.Pos != (sim.Vec{X: sim.W / 2, Y: sim.H / 2}) {
+		t.Fatalf("ball at %v", w.Ball.Pos)
+	}
+	// shooting before the whistle must not have queued a shot
+	if a := m.seats[0].Keys.Action(0); a.Shoot {
+		t.Fatal("a key from before the kickoff got through")
+	}
+	// nobody moves until the human does, or takes too long
+	for range goTicks + waitTicks/2 {
+		m.Tick()
+	}
+	if w.Tick != 0 {
+		t.Fatal("the rival did not wait for the kickoff")
+	}
+	m.Press(m.seats[0], "d")
+	if m.Tick(); w.Tick != 1 {
+		t.Fatal("a key should take the kickoff")
+	}
+	idle := NewMatch(DefaultOptions())
+	for range holdTicks + waitTicks + 1 {
+		idle.Tick()
+	}
+	if idle.world.Tick == 0 {
+		t.Fatal("the match never starts without a key")
+	}
+	// after a goal everybody waits again
+	m.hold, w.Phase = 0, sim.Playing
+	for w.Phase != sim.Scored {
+		w.Ball = sim.Ball{Pos: sim.Vec{X: 99, Y: 28}, Vel: sim.Vec{X: 2}, Owner: -1, Last: 4}
+		m.Tick()
+	}
+	for m.frames == nil {
+		m.Tick()
+	}
+	m.Press(nil, "enter")
+	if m.hold != holdTicks || m.world.Phase != sim.Playing {
+		t.Fatalf("after the replay: hold %d phase %v", m.hold, m.world.Phase)
+	}
+}
+
+func TestBannersCanBeWritten(t *testing.T) {
+	for _, lang := range []string{"en", "es", "pt"} {
+		for _, s := range []string{"GOAL", "REPLAY", "READY", "GO!", "PAUSED", "FULL TIME", "NICE!"} {
+			b := Tr(lang, s)
+			if !render.CanWrite(b) || render.TextWidth(b) > 80 {
+				t.Errorf("%s: %q can't be written in 80 columns", lang, b)
+			}
+		}
 	}
 }
 
 func TestPauseStopsTheClock(t *testing.T) {
 	m := NewMatch(DefaultOptions())
+	m.hold = 0
 	m.Press(m.seats[0], "p")
 	for range 30 {
 		m.Tick()
@@ -239,6 +364,7 @@ func TestPauseStopsTheClock(t *testing.T) {
 	}
 	// with other people in it there is nothing to pause
 	on := NewOnline(DefaultOptions())
+	on.hold = 0
 	on.Press(on.Sit(0), "p")
 	on.Tick()
 	if on.world.Tick != 1 {
@@ -343,7 +469,8 @@ func TestEveryScreenIsTranslated(t *testing.T) {
 	o := DefaultOptions()
 	o.Lang = "es"
 	a := NewApp(o)
-	if !strings.Contains(strings.Join(a.menu(), "\n"), "jugar") {
+	a.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if !strings.Contains(a.View().Content, "JUGAR") {
 		t.Fatal("the menu is not in spanish")
 	}
 }

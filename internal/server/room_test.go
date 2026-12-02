@@ -33,7 +33,7 @@ func TestRoomFillsUpAndEmpties(t *testing.T) {
 	}
 	// ana runs onto the ball, which only works if her keys reach the match
 	ana.Seat.Keys.Press("d", 0)
-	for range 30 {
+	for r.match.World().Tick < 30 {
 		r.match.Tick()
 	}
 	w := r.match.World()

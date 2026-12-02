@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/GutoPin/kickoff.sh/internal/render"
 	"github.com/GutoPin/kickoff.sh/internal/replay"
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
@@ -18,7 +19,7 @@ const (
 	onMenu screen = iota
 	onMatch
 	onResult
-	onControls
+	onTutorial
 )
 
 type tickMsg time.Time
@@ -46,6 +47,8 @@ type App struct {
 	last       time.Time
 	acc        time.Duration
 	idle       int // ticks on the result screen
+	anim       int // ticks on any screen
+	lesson     *tutorial
 	bells      int // how many of the match's bells have been rung
 }
 
@@ -96,14 +99,23 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.seat != nil {
 				a.seat.Keys.UseReleases()
 			}
+			if a.lesson != nil {
+				a.lesson.keys.UseReleases()
+			}
 		}
 	case tea.BlurMsg:
 		if a.seat != nil {
 			a.seat.Keys.Clear()
 		}
+		if a.lesson != nil {
+			a.lesson.keys.Clear()
+		}
 	case tea.KeyReleaseMsg:
 		if a.screen == onMatch && a.seat != nil {
 			a.seat.Keys.Release(KeyName(msg.Key()))
+		}
+		if a.screen == onTutorial {
+			a.lesson.keys.Release(KeyName(msg.Key()))
 		}
 	case tea.KeyPressMsg:
 		return a.key(KeyName(msg.Key()), msg.Key().IsRepeat)
@@ -129,7 +141,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) tick() {
+	a.anim++
 	switch a.screen {
+	case onTutorial:
+		a.lesson.tick()
 	case onMatch:
 		a.match.Tick()
 		if a.match.Done() {
@@ -169,8 +184,8 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 				a.start()
 			}
 		}
-	case onControls:
-		if !repeat {
+	case onTutorial:
+		if a.lesson.press(k, repeat) {
 			a.screen = onMenu
 		}
 	case onMenu:
@@ -197,8 +212,9 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 			case "watch a demo":
 				a.opts.Demo = true
 				a.start()
-			case "controls":
-				a.screen = onControls
+			case "how to play":
+				a.lesson = newTutorial(0, a.releases)
+				a.screen = onTutorial
 			case "quit":
 				a.store()
 				return a, tea.Quit
@@ -224,7 +240,7 @@ func (a *App) leave() (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-var menu = []string{"play", "level", "your team", "rival", "pitch", "minutes", "language", "sound", "controls", "watch a demo", "quit"}
+var menu = []string{"play", "how to play", "level", "your team", "rival", "pitch", "minutes", "language", "sound", "watch a demo", "quit"}
 
 func (a *App) View() tea.View {
 	switch {
@@ -239,12 +255,12 @@ func (a *App) View() tea.View {
 		if a.direct {
 			help = "enter leave"
 		}
-		return Screen(Centre(a.cols, a.rows, append(a.match.Result(), "", Dim(Tr(a.opts.Lang, help)))...))
+		return Screen(Blocks(a.cols, a.rows, append(a.match.Result(a.cols), []string{"", Dim(Tr(a.opts.Lang, help))})...))
 	}
-	if a.screen == onControls {
-		return Screen(Centre(a.cols, a.rows, a.controls()...))
+	if a.screen == onTutorial {
+		return Screen(a.lesson.view(a.cols, a.rows, a.opts))
 	}
-	return Screen(Centre(a.cols, a.rows, a.menu()...))
+	return Screen(Blocks(a.cols, a.rows, a.menu()...))
 }
 
 func TooSmall(cols, rows int) bool { return cols < 40 || rows < 18 }
@@ -265,50 +281,86 @@ func Bold(s string) string  { return bold.Render(s) }
 func Gold(s string) string  { return gold.Render(s) }
 func Plain(s string) string { return hud.Render(s) }
 
-// a block of lines in the middle of the screen. it paints every cell
-// itself, since not every terminal lets a program set the background colour.
-func Centre(cols, rows int, lines ...string) string {
-	width := 0
-	for _, l := range lines {
-		width = max(width, lipgloss.Width(l))
+// a block of lines in the middle of the screen
+func Centre(cols, rows int, lines ...string) string { return Blocks(cols, rows, lines) }
+
+// blocks of lines, one under the other, each centred as a whole. it paints
+// every cell itself, since not every terminal lets a program set the
+// background colour.
+func Blocks(cols, rows int, blocks ...[]string) string {
+	var out []string
+	pad := func(n int) string { return hud.Render(strings.Repeat(" ", max(n, 0))) }
+	total := 0
+	for _, b := range blocks {
+		total += len(b)
 	}
-	blank := hud.Render(strings.Repeat(" ", cols))
-	left := hud.Render(strings.Repeat(" ", max((cols-width)/2, 0)))
-	out := make([]string, 0, rows)
-	for range max((rows-len(lines))/2, 0) {
-		out = append(out, blank)
+	for range max((rows-total)/2, 0) {
+		out = append(out, pad(cols))
 	}
-	for _, l := range lines {
-		l = left + l
-		out = append(out, l+hud.Render(strings.Repeat(" ", max(cols-lipgloss.Width(l), 0))))
+	for _, b := range blocks {
+		width := 0
+		for _, l := range b {
+			width = max(width, lipgloss.Width(l))
+		}
+		left := pad((cols - width) / 2)
+		for _, l := range b {
+			l = left + l
+			out = append(out, l+pad(cols-lipgloss.Width(l)))
+		}
 	}
 	for len(out) < rows {
-		out = append(out, blank)
+		out = append(out, pad(cols))
 	}
 	return strings.Join(out, "\n")
 }
 
-func (a *App) menu() []string {
-	lines := []string{
-		gold.Render("▄▀ ") + bold.Render("kickoff.sh"),
-		dim.Render(Tr(a.opts.Lang, "five a side in your terminal")),
-		"",
+// the name of the game as big as cols allows, or plain where it doesn't fit
+func Logo(cols, rows int) []string {
+	const name = "KICKOFF"
+	t := render.Default
+	k := 1
+	if cols >= 2*render.TextWidth(name)+4 && rows >= 32 {
+		k = 2
 	}
+	if render.TextWidth(name) > cols {
+		return []string{gold.Render(name)}
+	}
+	return render.Title(name, k, t.Marker, t.Gold, t.Shade, t.Out)
+}
+
+func (a *App) menu() [][]string {
+	tr := func(s string) string { return Tr(a.opts.Lang, s) }
+	logo := Logo(a.cols, a.rows)
+	var items []string
 	for i, item := range menu {
 		// padded by hand: %-12s counts bytes and the translations have accents
-		name := Tr(a.opts.Lang, item)
-		name += strings.Repeat(" ", max(14-lipgloss.Width(name), 1))
-		mark, label := hud.Render("  "), hud.Render(name)
+		name := strings.ToUpper(tr(item))
+		name += strings.Repeat(" ", max(16-lipgloss.Width(name), 1))
+		l := hud.Render("  " + name)
 		if i == a.cursor {
-			mark, label = gold.Render("> "), bold.Render(name)
+			l = plate(render.Default.Marker, ">"+name)
 		}
-		l := mark + label
 		if val := a.opts.Value(item); val != "" {
-			l += dim.Render("‹ ") + val + dim.Render(" ›")
+			l += dim.Render(" ‹ ") + val + dim.Render(" ›")
 		}
-		lines = append(lines, l)
+		items = append(items, l)
 	}
-	return append(lines, "", dim.Render(Tr(a.opts.Lang, "↑↓ move · ←→ change · enter pick")))
+	foot := []string{dim.Render(tr("↑↓ move · ←→ change · enter pick"))}
+	blocks := [][]string{logo}
+	// the runners only where there is room to spare
+	if spare := a.rows - len(logo) - len(items) - 1; spare >= 6 {
+		wide := min(a.cols, 2*render.TextWidth("KICKOFF"))
+		blocks = append(blocks, []string{""}, render.Attract(wide, 3, a.anim, a.opts.theme()), []string{""})
+	}
+	blocks = append(blocks, items)
+	if a.rows-len(logo)-len(items) >= 8 {
+		blocks = append(blocks, []string{""})
+	}
+	// in an arcade the machine always asks you to press something
+	if a.anim/30%2 == 0 || a.cursor != 0 {
+		return append(blocks, foot)
+	}
+	return append(blocks, []string{gold.Render(tr("press enter to play"))})
 }
 
 var controls = [][2]string{
@@ -327,29 +379,16 @@ var controls = [][2]string{
 func Controls(lang string) []string {
 	var lines []string
 	for _, c := range controls {
-		lines = append(lines, c[0]+strings.Repeat(" ", 15-lipgloss.Width(c[0]))+Tr(lang, c[1]))
+		key := Tr(lang, c[0])
+		lines = append(lines, key+strings.Repeat(" ", max(15-lipgloss.Width(key), 1))+Tr(lang, c[1]))
 	}
 	return lines
 }
 
-func (a *App) controls() []string {
-	lines := []string{gold.Render(Tr(a.opts.Lang, "controls")), ""}
-	width := 0
-	for _, l := range Controls(a.opts.Lang) {
-		width = max(width, lipgloss.Width(l))
-	}
-	for _, l := range Controls(a.opts.Lang) {
-		lines = append(lines, hud.Render(l+strings.Repeat(" ", width-lipgloss.Width(l))))
-	}
-	return append(lines, "", dim.Render(Tr(a.opts.Lang, "any key to go back")))
-}
-
 // the final score and the stats table
-func (m *Match) Result() []string {
+func (m *Match) Result(cols int) [][]string {
 	w := m.world
-	name := func(i int) string {
-		return bold.Foreground(lipgloss.Color(m.theme.Teams[i].String())).Render(m.TeamName(i))
-	}
+	name := func(i int) string { return plate(m.theme.Teams[i], strings.ToUpper(m.TeamName(i))) }
 	tr := func(s string) string { return Tr(m.opts.Lang, s) }
 	verdict := tr("draw")
 	if w.Score[0] != w.Score[1] {
@@ -359,12 +398,12 @@ func (m *Match) Result() []string {
 		}
 		verdict = m.TeamName(win) + tr(" win")
 	}
-	lines := []string{
-		gold.Render(tr("full time")) + dim.Render(" · "+verdict),
-		"",
-		name(0) + bold.Render(fmt.Sprintf("  %d - %d  ", w.Score[0], w.Score[1])) + name(1),
-		"",
+	score := fmt.Sprintf("%d - %d", w.Score[0], w.Score[1])
+	big := []string{bold.Render(score)}
+	if t := render.Default; render.TextWidth(score) <= cols {
+		big = render.Title(score, 1, t.Marker, t.Gold, t.Shade, t.Out)
 	}
+	var lines []string
 	stat := func(label string, h, aw any) {
 		lines = append(lines, bold.Render(fmt.Sprintf("%5v", h))+dim.Render("  "+tr(label)+strings.Repeat(" ", max(12-lipgloss.Width(tr(label)), 1)))+bold.Render(fmt.Sprintf("%-5v", aw)))
 	}
@@ -378,5 +417,12 @@ func (m *Match) Result() []string {
 	stat("passes", s[0].Passes, s[1].Passes)
 	stat("tackles", s[0].Tackles, s[1].Tackles)
 	stat("saves", s[0].Saves, s[1].Saves)
-	return lines
+	return [][]string{
+		{gold.Render(strings.ToUpper(tr("full time"))) + dim.Render(" · "+verdict)},
+		{""},
+		big,
+		{name(0) + hud.Render("  ") + name(1)},
+		{""},
+		lines,
+	}
 }

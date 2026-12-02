@@ -224,7 +224,7 @@ func (s *session) View() tea.View {
 	case ui.TooSmall(s.cols, s.rows):
 		return ui.Screen(ui.Plain("terminal too small"))
 	case s.room == nil:
-		return ui.Screen(ui.Centre(s.cols, s.rows, s.lobbyLines()...))
+		return ui.Screen(ui.Blocks(s.cols, s.rows, ui.Logo(s.cols, s.rows), s.lobbyLines()))
 	}
 	r := s.room
 	r.mu.Lock()
@@ -233,14 +233,14 @@ func (s *session) View() tea.View {
 	case r.match == nil:
 		return ui.Screen(ui.Centre(s.cols, s.rows, s.roomLines()...))
 	case r.match.Done():
-		return ui.Screen(ui.Centre(s.cols, s.rows, append(r.match.Result(), "", ui.Dim("enter back to the room · esc leave"))...))
+		return ui.Screen(ui.Blocks(s.cols, s.rows, append(r.match.Result(s.cols), []string{"", ui.Dim("enter back to the room · esc leave")})...))
 	}
 	return ui.Screen(r.match.View(s.cols, s.rows, s.me.Seat, s.me.releases))
 }
 
 func (s *session) lobbyLines() []string {
 	lines := []string{
-		ui.Gold("▄▀ ") + ui.Bold("kickoff.sh"),
+		"",
 		ui.Dim("hello " + s.me.Name + ", play someone over ssh"),
 		"",
 	}

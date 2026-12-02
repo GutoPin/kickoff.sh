@@ -27,6 +27,12 @@ var dirs = map[string]dir{
 	"d": right, "right": right,
 }
 
+// IsMove says whether key is one of the directions
+func IsMove(key string) bool {
+	_, ok := dirs[key]
+	return ok
+}
+
 type State struct {
 	// release is true once the terminal said it reports key releases
 	release bool

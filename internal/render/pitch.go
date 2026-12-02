@@ -24,6 +24,8 @@ type Theme struct {
 	Out, Grass, GrassAlt, Line, Net RGB
 	Teams                           [2]RGB
 	Ball, Marker                    RGB
+	Gold, Shade                     RGB // the lower half of big letters, and their shadow
+	Skin, Shorts                    RGB
 }
 
 var Default = Theme{
@@ -35,6 +37,10 @@ var Default = Theme{
 	Teams:    [2]RGB{Hex("#f0643a"), Hex("#4ea8de")},
 	Ball:     Hex("#ffffff"),
 	Marker:   Hex("#ffd23f"),
+	Gold:     Hex("#ff8a3d"),
+	Shade:    Hex("#7a1f2b"),
+	Skin:     Hex("#e0b08a"),
+	Shorts:   Hex("#1b2a22"),
 }
 
 // room drawn around the pitch, in pitch units, so the goals have depth
@@ -76,92 +82,83 @@ func (f Frame) toWorld(px, py int) sim.Vec {
 	}
 }
 
-// marked is the player under human control and target the one his pass
-// would find, -1 for none. banner is written big across the middle.
-func Pitch(w *sim.World, f Frame, t Theme, marked, target int, banner string) string {
-	pw, ph := f.Cols, f.Rows*2
-	px := make([]RGB, pw*ph)
+// View is everything drawn on top of the world
+type View struct {
+	Player int    // under human control, -1 for none
+	Target int    // the one his pass would find, -1 for none
+	Banner string // big letters on a band across the pitch
+	Shout  string // big letters with nothing behind them, to keep the players in view
+	Replay string // small blinking letters in the corner, over dark scanlines
+	Cheer  bool   // the crowd jumps
+	Frame  int    // counts up, for whatever moves on its own
+}
+
+func Pitch(w *sim.World, f Frame, t Theme, v View) string {
+	c := newCanvas(f.Cols, f.Rows*2)
 	m := f.marks()
-	for y := range ph {
-		for x := range pw {
-			px[y*pw+x] = ground(f, m, x, y, t)
+	for y := range c.h {
+		for x := range c.w {
+			c.px[y*c.w+x] = ground(f, m, x, y, t, v)
 		}
 	}
 
-	// square sprites snapped to the pixel grid read better than tiny discs
-	dot := func(v sim.Vec, r float64, c RGB) {
-		cx, cy := f.toPixel(v)
-		n := max(1, int(math.Round(2*r*f.scale)))
-		x0, y0 := int(math.Round(cx-float64(n)/2)), int(math.Round(cy-float64(n)/2))
-		for y := y0; y < y0+n; y++ {
-			for x := x0; x < x0+n; x++ {
-				if x >= 0 && y >= 0 && x < pw && y < ph {
-					px[y*pw+x] = c
-				}
-			}
+	if b := w.Ball; b.Owner < 0 && b.Vel.Len() > 0.3 {
+		// a tail that fades out behind a moving ball
+		for i := 8; i > 0; i-- {
+			x, y := f.toPixel(b.Pos.Sub(b.Vel.Scale(float64(i) * 0.9)))
+			c.blend(int(x), int(y), t.Ball, 0.6-float64(i)*0.06)
 		}
 	}
-	for i, p := range w.Players {
-		c := t.Teams[p.Team]
+	for i := range w.Players {
+		p := &w.Players[i]
+		shirt := t.Teams[p.Team]
 		if p.Role == sim.Keeper {
 			// keepers wear a paler shirt
-			c = RGB{c.R/2 + 110, c.G/2 + 110, c.B/2 + 110}
+			shirt = RGB{shirt.R/2 + 110, shirt.G/2 + 110, shirt.B/2 + 110}
 		}
-		dot(p.Pos, sim.PlayerRadius, c)
-		if i == marked {
-			dot(p.Pos.Add(sim.Vec{Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
+		x, y := f.toPixel(p.Pos)
+		if f.scale < 0.55 {
+			c.square(x, y, 2*sim.PlayerRadius*f.scale, shirt)
+		} else {
+			c.sprite(x, y, f.unit(), p, shirt, t)
 		}
-		if i == target {
-			// a bar in the marker's colour: a dot is you, a bar is your pass
-			for _, dx := range []float64{-1, 0, 1} {
-				dot(p.Pos.Add(sim.Vec{X: dx, Y: -sim.PlayerRadius - 1.5}), 0.5, t.Marker)
+	}
+	bx, by := f.toPixel(w.Ball.Pos)
+	c.square(bx, by, 1.6*f.scale, t.Ball)
+
+	if v.Player >= 0 {
+		p := &w.Players[v.Player]
+		x, y := f.toPixel(p.Pos)
+		c.pointer(x, y, 2.8*f.scale+1, p.Facing, t.Marker)
+		c.rect(int(x)-1, int(y)-2-3*f.unit(), 3, 1, t.Marker)
+		c.rect(int(x), int(y)-1-3*f.unit(), 1, 1, t.Marker)
+	}
+	if v.Target >= 0 {
+		x, y := f.toPixel(w.Players[v.Target].Pos)
+		c.rect(int(x)-2, int(y)-1-3*f.unit(), 5, 1, t.Marker)
+	}
+
+	if v.Replay != "" {
+		for y := 1; y < c.h; y += 2 {
+			for x := range c.w {
+				c.blend(x, y, RGB{}, 0.22)
 			}
 		}
-	}
-	dot(w.Ball.Pos, sim.BallRadius, t.Ball)
-	if banner != "" {
-		write(px, pw, ph, banner, t)
-	}
-
-	return cells(px, pw, ph)
-}
-
-// five by five letters, only the ones a goal needs
-var glyphs = map[rune][5]string{
-	'G': {" ####", "#    ", "#  ##", "#   #", " ### "},
-	'O': {" ### ", "#   #", "#   #", "#   #", " ### "},
-	'A': {" ### ", "#   #", "#####", "#   #", "#   #"},
-	'L': {"#    ", "#    ", "#    ", "#    ", "#####"},
-}
-
-// big letters in the middle of the pitch, on a dark plate so they read on
-// any grass
-func write(px []RGB, pw, ph int, text string, t Theme) {
-	n := len([]rune(text))
-	k := max(1, pw*2/5/(n*6-1))
-	tw, th := (n*6-1)*k, 5*k
-	x0, y0 := (pw-tw)/2, (ph-th)/2
-	set := func(x, y int, c RGB) {
-		if x >= 0 && y >= 0 && x < pw && y < ph {
-			px[y*pw+x] = c
+		if v.Frame/24%3 < 2 && TextWidth(v.Replay)+4 < c.w {
+			letters(c, 3, 3, 1, v.Replay, t.Ball, t.Marker, t.Shade)
 		}
 	}
-	for y := y0 - k; y < y0+th+k; y++ {
-		for x := x0 - 2*k; x < x0+tw+2*k; x++ {
-			set(x, y, t.Out)
-		}
+	if v.Banner != "" {
+		c.banner(v.Banner, true, t)
 	}
-	for i, r := range []rune(text) {
-		g := glyphs[r]
-		for y := range th {
-			for x := range 5 * k {
-				if row := g[y/k]; row != "" && row[x/k] == '#' {
-					set(x0+i*6*k+x, y0+y, t.Marker)
-				}
-			}
-		}
+	if v.Shout != "" {
+		c.banner(v.Shout, false, t)
 	}
+	return c.cells()
 }
+
+// screen pixels per sprite pixel
+func (f Frame) unit() int { return max(1, int(math.Round(f.scale*0.85))) }
 
 // straight lines are placed by pixel, not by distance, so each comes out
 // exactly one pixel thick whatever the scale
@@ -182,12 +179,18 @@ func (f Frame) marks() marks {
 	}
 }
 
-func ground(f Frame, m marks, x, y int, t Theme) RGB {
+func ground(f Frame, m marks, x, y int, t Theme, v View) RGB {
 	if x < m.left || x > m.right || y < m.top || y > m.bottom {
 		if y > m.goalTop && y < m.goalBot && x >= m.netL && x <= m.netR {
-			return t.Net
+			if (x+y)%2 == 0 {
+				return t.Net
+			}
+			return t.Out
 		}
-		return t.Out
+		if (y == m.goalTop || y == m.goalBot) && x >= m.netL && x <= m.netR {
+			return t.Ball
+		}
+		return crowd(x, y, t, v)
 	}
 	inBox := y >= m.boxTop && y <= m.boxBot
 	if x == m.left || x == m.right || y == m.top || y == m.bottom || x == m.half ||
@@ -195,53 +198,32 @@ func ground(f Frame, m marks, x, y int, t Theme) RGB {
 		(y == m.boxTop || y == m.boxBot) && (x <= m.boxL || x >= m.boxR) {
 		return t.Line
 	}
-	v := f.toWorld(x, y)
-	d := v.Dist(sim.Vec{X: sim.W / 2, Y: sim.H / 2})
+	at := f.toWorld(x, y)
+	d := at.Dist(sim.Vec{X: sim.W / 2, Y: sim.H / 2})
 	if math.Abs(d-circle) < 0.5/f.scale || d < 0.75/f.scale {
 		return t.Line
 	}
-	if int(v.X/10)%2 == 0 {
+	if int(at.X/10)%2 == 0 {
 		return t.Grass
 	}
 	return t.GrassAlt
 }
 
-// pack pixel pairs into ▀ cells, only writing a colour when it changes
-func cells(px []RGB, pw, ph int) string {
-	var b strings.Builder
-	b.Grow(pw * ph * 4)
-	for y := 0; y+1 < ph; y += 2 {
-		var fg, bg RGB
-		first := true
-		for x := range pw {
-			top, bot := px[y*pw+x], px[(y+1)*pw+x]
-			if first || top != fg {
-				b.WriteString("\x1b[38;2;")
-				writeRGB(&b, top)
-				b.WriteByte('m')
-				fg = top
-			}
-			if first || bot != bg {
-				b.WriteString("\x1b[48;2;")
-				writeRGB(&b, bot)
-				b.WriteByte('m')
-				bg = bot
-			}
-			first = false
-			b.WriteString("▀")
-		}
-		b.WriteString("\x1b[0m")
-		if y+2 < ph {
-			b.WriteByte('\n')
-		}
+// people in the stands: a few dim dots, which jump about after a goal
+func crowd(x, y int, t Theme, v View) RGB {
+	jump := 0
+	if v.Cheer {
+		jump = v.Frame / 6
 	}
-	return b.String()
-}
-
-func writeRGB(b *strings.Builder, c RGB) {
-	b.WriteString(strconv.Itoa(int(c.R)))
-	b.WriteByte(';')
-	b.WriteString(strconv.Itoa(int(c.G)))
-	b.WriteByte(';')
-	b.WriteString(strconv.Itoa(int(c.B)))
+	h := uint32(x)*374761393 + uint32(y+jump*(x%3))*668265263
+	h = (h ^ h>>13) * 1274126177
+	h ^= h >> 16
+	if h%4 != 0 {
+		return t.Out
+	}
+	c, mix := t.Teams[h>>3%2], 0.22
+	if v.Cheer {
+		mix = 0.6
+	}
+	return lerp(t.Out, c, mix)
 }
