@@ -26,6 +26,12 @@ go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 
 Without Go, download the build for Linux, macOS or Windows from the [releases page](https://github.com/GutoPin/kickoff.sh/releases/latest), unpack it and put `kickoff` on your `PATH`. The builds are not signed, so macOS and Windows may warn about them or refuse to open them.
 
+Windows 11 with Smart App Control on refuses them outright. There, install it inside [WSL](https://learn.microsoft.com/windows/wsl/install) and start it from PowerShell or cmd in Windows Terminal:
+
+```sh
+wsl ~/go/bin/kickoff
+```
+
 It needs a terminal with 24-bit colour, at least 40 columns by 18 rows.
 
 ## Update
@@ -53,9 +59,11 @@ kickoff
 | `p` | Pause |
 | `esc` | Back to the menu |
 
-`kickoff controls` prints these keys, and so does the menu.
+"How to play" in the menu shows what each key does, one animated scene at a time. Press the key and you take the player over to try it. `kickoff controls` prints the list.
 
-You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. The yellow dot is over the player you control; while you have the ball, a yellow bar is over the team mate a pass would go to.
+You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. He has a yellow marker over his head and an arrow showing which way he faces. While you have the ball, a yellow bar is over the team mate a pass would go to.
+
+Both teams line up in formation for each kickoff. If it is yours, the rival waits for you to press a key, for three seconds at most.
 
 The menu sets the level (easy, normal, hard), both shirts, the pitch, the length of the match, the language (English, Spanish or Portuguese) and whether goals ring the terminal bell. It remembers what you picked, in `kickoff/config.json` under your config directory.
 
@@ -99,13 +107,13 @@ kickoff league --save replays chaser.wasm cpu:easy cpu:normal cpu:hard
 
 ```
            team  P  W  D  L  GF  GA  Pts
-  1    cpu:hard  6  6  0  0  35   3   18
-  2  cpu:normal  6  3  1  2  13   8   10
-  3    cpu:easy  6  2  1  3  15  10    7
-  4      chaser  6  0  0  6   2  44    0
+  1    cpu:hard  6  6  0  0  33   2   18
+  2  cpu:normal  6  3  1  2  12   6   10
+  3    cpu:easy  6  1  1  4   3   9    4
+  4      chaser  6  1  0  5   4  35    3
 ```
 
-Every team plays every other at home and away, and `--save` keeps a replay of each match. The example bot loses them all, so there is room to improve on it. The league runs on your machine; there is no hosted one.
+Every team plays every other at home and away, and `--save` keeps a replay of each match. The example bot loses all but one of them, so there is room to improve on it. The league runs on your machine; there is no hosted one.
 
 ## Tuning the CPU with numbers
 
@@ -135,10 +143,10 @@ The same run for the other pairings, 1000 matches each:
 | --- | --- | --- | --- | --- |
 | normal v normal | 371 | 272 | 357 | 1.45 - 1.45 |
 | hard v normal | 588 | 230 | 182 | 1.95 - 1.00 |
-| normal v easy | 618 | 187 | 195 | 1.84 - 0.90 |
-| hard v easy | 788 | 151 | 61 | 2.19 - 0.48 |
+| normal v easy | 887 | 93 | 20 | 2.76 - 0.26 |
+| hard v easy | 965 | 34 | 1 | 3.65 - 0.11 |
 
-A thousand three minute matches take about five seconds on a laptop (i9-12900H): one tick of the match, both teams thinking included, costs around 430 ns and allocates nothing. Drawing a 120x40 pitch takes about 0.13 ms. To measure it yourself:
+A thousand three minute matches take about five seconds on a laptop (i9-12900H): one tick of the match, both teams thinking included, costs around 430 ns and allocates nothing. Drawing a 120x40 pitch takes about 0.16 ms. To measure it yourself:
 
 ```sh
 go test ./internal/ai ./internal/render -run xxx -bench . -benchmem
@@ -147,7 +155,7 @@ go test ./internal/ai ./internal/render -run xxx -bench . -benchmem
 ## How it works
 
 - `internal/sim` is the match: players, ball, goals and rules on a fixed 60 Hz step. It never reads the clock or the terminal and owns its random numbers, so the same seed and the same actions always give the same match. Replays, the headless mode and the tests depend on that.
-- `internal/ai` plays a team. Every player has a formation spot that slides with the ball; the one nearest the ball leaves it to press or to attack. Levels differ in how often a player thinks, how well he aims and how readily he tackles.
+- `internal/ai` plays a team. Every player has a formation spot that slides with the ball; the one nearest the ball leaves it to press or to attack. Levels differ in how often a player thinks, how well he aims and how readily he tackles; on easy he also runs slower and never sprints.
 - `internal/input` deals with the keyboard. Most terminals report a key going down but never coming up, so a press keeps you running for a moment and the key repeats that follow renew it. When the terminal supports the kitty keyboard protocol the game uses real key releases instead.
 - `internal/render` turns the world into half block cells, `internal/ui` holds the screens, `internal/replay` the saved matches and `internal/narrate` the commentary.
 - `internal/server` is the ssh server, built on [Wish](https://github.com/charmbracelet/wish). Each room steps its own match in a goroutine and every session draws that same match.
