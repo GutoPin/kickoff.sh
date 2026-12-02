@@ -18,6 +18,7 @@ const (
 	onMenu screen = iota
 	onMatch
 	onResult
+	onControls
 )
 
 type tickMsg time.Time
@@ -168,6 +169,10 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 				a.start()
 			}
 		}
+	case onControls:
+		if !repeat {
+			a.screen = onMenu
+		}
 	case onMenu:
 		if repeat && (k == "enter" || k == "space") {
 			break
@@ -192,6 +197,8 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 			case "watch a demo":
 				a.opts.Demo = true
 				a.start()
+			case "controls":
+				a.screen = onControls
 			case "quit":
 				a.store()
 				return a, tea.Quit
@@ -217,7 +224,7 @@ func (a *App) leave() (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-var menu = []string{"play", "level", "your team", "rival", "pitch", "minutes", "language", "sound", "watch a demo", "quit"}
+var menu = []string{"play", "level", "your team", "rival", "pitch", "minutes", "language", "sound", "controls", "watch a demo", "quit"}
 
 func (a *App) View() tea.View {
 	switch {
@@ -234,10 +241,13 @@ func (a *App) View() tea.View {
 		}
 		return Screen(Centre(a.cols, a.rows, append(a.match.Result(), "", Dim(Tr(a.opts.Lang, help)))...))
 	}
+	if a.screen == onControls {
+		return Screen(Centre(a.cols, a.rows, a.controls()...))
+	}
 	return Screen(Centre(a.cols, a.rows, a.menu()...))
 }
 
-func TooSmall(cols, rows int) bool { return cols < 40 || rows < 12 }
+func TooSmall(cols, rows int) bool { return cols < 40 || rows < 18 }
 
 // a full screen view with everything the game asks of the terminal
 func Screen(content string) tea.View {
@@ -299,6 +309,39 @@ func (a *App) menu() []string {
 		lines = append(lines, l)
 	}
 	return append(lines, "", dim.Render(Tr(a.opts.Lang, "↑↓ move · ←→ change · enter pick")))
+}
+
+var controls = [][2]string{
+	{"wasd / arrows", "move"},
+	{"j", "pass where you face"},
+	{"k", "shoot"},
+	{"l", "slide tackle"},
+	{"space", "sprint for a second"},
+	{"p", "pause"},
+	{"enter", "skip a goal replay"},
+	{"esc", "back to the menu"},
+	{"ctrl+c", "quit"},
+}
+
+// the keys, one per line
+func Controls(lang string) []string {
+	var lines []string
+	for _, c := range controls {
+		lines = append(lines, c[0]+strings.Repeat(" ", 15-lipgloss.Width(c[0]))+Tr(lang, c[1]))
+	}
+	return lines
+}
+
+func (a *App) controls() []string {
+	lines := []string{gold.Render(Tr(a.opts.Lang, "controls")), ""}
+	width := 0
+	for _, l := range Controls(a.opts.Lang) {
+		width = max(width, lipgloss.Width(l))
+	}
+	for _, l := range Controls(a.opts.Lang) {
+		lines = append(lines, hud.Render(l+strings.Repeat(" ", width-lipgloss.Width(l))))
+	}
+	return append(lines, "", dim.Render(Tr(a.opts.Lang, "any key to go back")))
 }
 
 // the final score and the stats table

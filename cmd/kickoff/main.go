@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,18 +23,24 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/ui"
 )
 
-const version = "0.1.0"
+const module = "github.com/GutoPin/kickoff.sh"
+
+// set by the release build
+var version = "dev"
 
 const usage = `kickoff is five a side football in the terminal.
 
 Usage:
   kickoff                 menu, then a match against the cpu
   kickoff --demo          cpu against cpu, until you leave
+  kickoff controls        the keys
   kickoff replay FILE     watch a match saved with --record
-  kickoff sim             play matches without a screen and print the stats
-  kickoff serve           host matches over ssh (--addr HOST:PORT, --key FILE)
+  kickoff serve           host matches over ssh
   kickoff league TEAM...  a league between bots (file.wasm) and cpu:easy|normal|hard
-  kickoff update          install the latest version from the main branch
+  kickoff sim             play matches without a screen and print the stats
+  kickoff update          install the latest release
+  kickoff version
+  kickoff help
 
 Flags:
   --level L      easy, normal or hard
@@ -41,10 +48,8 @@ Flags:
                  both default to what the menu was left on
   --seed N       play this exact match again
   --record FILE  save the match when it ends
-  --version
 
-sim flags: --matches N --seed N --home L --away L --minutes N
-league flags: --rounds N --minutes N --seed N --save DIR
+"kickoff COMMAND -h" lists the flags of serve, league and sim.
 `
 
 // headless matches, cpu against cpu, to tune the ai with numbers
@@ -128,9 +133,19 @@ func runLeague(args []string) error {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "help" {
-		fmt.Print(usage)
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "help", "-h", "--help":
+			fmt.Print(usage)
+			return
+		case "version", "-v", "--version":
+			fmt.Println("kickoff", fullVersion())
+			return
+		case "controls":
+			o, _ := settings()
+			fmt.Println(strings.Join(ui.Controls(o.Lang), "\n"))
+			return
+		}
 	}
 	if len(os.Args) > 1 && os.Args[1] == "sim" {
 		if err := runSim(os.Args[2:]); err != nil {
@@ -187,13 +202,8 @@ func main() {
 	flag.StringVar(&o.Record, "record", "", "")
 	lang := flag.String("lang", o.Lang, "")
 	level := flag.String("level", ai.Levels[o.Level], "")
-	showVersion := flag.Bool("version", false, "")
 	flag.Parse()
 
-	if *showVersion {
-		fmt.Println("kickoff", fullVersion())
-		return
-	}
 	lv := slices.Index(ai.Levels, *level)
 	if lv < 0 || !slices.Contains(narrate.Langs, *lang) || flag.NArg() > 0 {
 		fmt.Fprint(os.Stderr, usage)
@@ -221,36 +231,26 @@ func settings() (ui.Options, string) {
 	return o, path
 }
 
-// installs come straight from the main branch, so the number alone doesn't
-// say which build this is: add the commit.
+// release builds have version set. go install records the module version,
+// and a local build gets one from git.
 func fullVersion() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return version
-	}
-	for _, s := range info.Settings {
-		if s.Key == "vcs.revision" && len(s.Value) >= 7 {
-			return version + " (" + s.Value[:7] + ")"
-		}
-	}
-	// go install records the module version, which names the commit
-	if v := info.Main.Version; v != "" && v != "(devel)" {
-		return version + " (" + v + ")"
+	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
 	}
 	return version
 }
 
-// go's proxy and checksum database can lag behind a fresh push, so skip
-// them for this module only.
+// go's proxy and checksum database can lag behind a fresh tag, so skip them
+// for this module only.
 func update() error {
 	fmt.Println("kickoff", fullVersion())
-	cmd := exec.Command("go", "install", "github.com/GutoPin/kickoff.sh/cmd/kickoff@main")
-	cmd.Env = append(os.Environ(), "GOPRIVATE=github.com/GutoPin/kickoff.sh")
+	cmd := exec.Command("go", "install", module+"/cmd/kickoff@latest")
+	cmd.Env = append(os.Environ(), "GOPRIVATE="+module)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go install failed (%v); updating needs Go 1.26 or newer and git", err)
+		return fmt.Errorf("go install failed (%v). it needs Go 1.26 or newer and git; without them, download the new version from https://%s/releases", err, module)
 	}
-	fmt.Println("updated to the latest main")
+	fmt.Println("installed the latest release with go install")
 	return nil
 }
 

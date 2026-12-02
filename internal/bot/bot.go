@@ -1,5 +1,5 @@
 // package bot runs a team written by somebody else as a webassembly module.
-// the readme has the layout of the buffer it reads and writes.
+// examples/bots has the layout of the buffer it reads and writes.
 package bot
 
 import (

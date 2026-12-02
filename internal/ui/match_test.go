@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"charm.land/lipgloss/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,12 +178,48 @@ func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 func TestViewFitsAnySize(t *testing.T) {
 	a := newApp(true)
 	run(a, 10)
-	for _, size := range [][2]int{{40, 12}, {80, 24}, {200, 60}, {10, 3}} {
+	for _, size := range [][2]int{{40, 18}, {80, 24}, {200, 60}, {10, 3}} {
 		a.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		lines := strings.Split(a.View().Content, "\n")
 		if len(lines) > size[1] {
 			t.Fatalf("%dx%d: view is %d lines tall", size[0], size[1], len(lines))
 		}
+	}
+}
+
+func TestMenuAndControlsFitTheSmallestScreen(t *testing.T) {
+	for _, lang := range []string{"en", "es", "pt"} {
+		o := DefaultOptions()
+		o.Lang = lang
+		a := NewApp(o)
+		a.Update(tea.WindowSizeMsg{Width: 40, Height: 18})
+		for _, s := range []screen{onMenu, onControls} {
+			a.screen = s
+			lines := strings.Split(a.View().Content, "\n")
+			if len(lines) != 18 {
+				t.Errorf("%s: screen %d is %d lines tall", lang, s, len(lines))
+			}
+			for _, l := range lines {
+				if w := lipgloss.Width(l); w > 40 {
+					t.Errorf("%s: screen %d is %d wide: %q", lang, s, w, l)
+				}
+			}
+		}
+		for _, c := range controls {
+			if lang != "en" && Tr(lang, c[1]) == c[1] {
+				t.Errorf("%s: %q is not translated", lang, c[1])
+			}
+		}
+	}
+	// the menu item opens it and any key closes it
+	a := NewApp(DefaultOptions())
+	a.cursor = slices.Index(menu, "controls")
+	a.key("enter", false)
+	if a.screen != onControls {
+		t.Fatal("controls did not open")
+	}
+	if a.key("x", false); a.screen != onMenu {
+		t.Fatal("controls did not close")
 	}
 }
 

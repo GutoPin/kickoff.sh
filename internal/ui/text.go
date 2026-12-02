@@ -4,6 +4,16 @@ package ui
 // with no translation stays in english.
 var text = map[string]map[string]string{
 	"es": {
+		"controls":                     "controles",
+		"move":                         "mover",
+		"pass where you face":          "pase adonde miras",
+		"shoot":                        "tirar",
+		"slide tackle":                 "barrida",
+		"sprint for a second":          "correr un segundo",
+		"pause":                        "pausa",
+		"skip a goal replay":           "saltar la repetición",
+		"back to the menu":             "volver al menú",
+		"any key to go back":           "cualquier tecla para volver",
 		"five a side in your terminal": "fútbol cinco en tu terminal",
 		"play":                         "jugar",
 		"level":                        "nivel",
@@ -44,6 +54,16 @@ var text = map[string]map[string]string{
 		"terminal too small":     "terminal muy pequeña",
 	},
 	"pt": {
+		"controls":                     "controles",
+		"move":                         "mover",
+		"pass where you face":          "passe para onde olha",
+		"shoot":                        "chutar",
+		"slide tackle":                 "carrinho",
+		"sprint for a second":          "correr um segundo",
+		"pause":                        "pausa",
+		"skip a goal replay":           "pular o replay",
+		"back to the menu":             "voltar ao menu",
+		"any key to go back":           "qualquer tecla para voltar",
 		"five a side in your terminal": "futebol de cinco no seu terminal",
 		"play":                         "jogar",
 		"level":                        "nível",
