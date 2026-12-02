@@ -27,12 +27,15 @@ type skill struct {
 	tackle   float64 // chance per decision to go in when in range
 	shootAt  float64 // distance from goal where he pulls the trigger
 	pressure float64 // how close an opponent gets before he passes
+	pace     float64 // share of full running speed
+	sprint   bool
+	keeper   int // ticks between a keeper's decisions
 }
 
 var skills = [...]skill{
-	Easy:   {react: 18, aim: 0.20, tackle: 0.2, shootAt: 15, pressure: 4},
-	Normal: {react: 10, aim: 0.11, tackle: 0.35, shootAt: 18, pressure: 6},
-	Hard:   {react: 6, aim: 0.05, tackle: 0.5, shootAt: 21, pressure: 8},
+	Easy:   {react: 22, aim: 0.26, tackle: 0.08, shootAt: 14, pressure: 3, pace: 0.9, keeper: 3},
+	Normal: {react: 10, aim: 0.11, tackle: 0.35, shootAt: 18, pressure: 6, pace: 1, sprint: true, keeper: 3},
+	Hard:   {react: 6, aim: 0.05, tackle: 0.5, shootAt: 21, pressure: 8, pace: 1, sprint: true, keeper: 3},
 }
 
 type Controller struct {
@@ -64,10 +67,13 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip ...int) {
 			// uneven gaps, so players don't think in step with each other
 			c.next[i] = w.Tick + c.react/2 + c.rng.IntN(c.react+1)
 			if w.Players[i].Role == sim.Keeper {
-				// keepers are sharp at every level, shooters make the difference
-				c.next[i] = w.Tick + 3
+				c.next[i] = w.Tick + c.keeper
 			}
 			c.last[i] = c.decide(w, i, skip)
+			if c.pace < 1 {
+				c.last[i].Move = c.last[i].Move.Scale(c.pace)
+			}
+			c.last[i].Sprint = c.last[i].Sprint && c.sprint
 			acts[i] = c.last[i]
 			continue
 		}
