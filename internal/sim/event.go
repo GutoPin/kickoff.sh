@@ -11,10 +11,10 @@ const (
 	Post
 	Tackle
 	Save
-	Whistle // full time
+	Whistle
 )
 
-// player is -1 when nobody in particular did it.
+// player is -1 when nobody did it
 type Event struct {
 	Kind   EventKind
 	Player int
@@ -22,7 +22,7 @@ type Event struct {
 }
 
 type Stats struct {
-	Possession int // ticks
+	Possession int
 	Shots      int
 	Passes     int
 	Tackles    int

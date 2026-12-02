@@ -28,28 +28,25 @@ func tick() tea.Cmd {
 	return tea.Tick(step, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
-// the whole program: a menu, a match and its result
 type App struct {
 	opts   Options
 	screen screen
 	cursor int
 	match  *Match
-	seat   *Seat // nil while only watching
-	direct bool  // started straight into a match, so leaving it quits
+	seat   *Seat
+	direct bool
 
-	// err is what went wrong saving a recording, for main to report
-	Err error
-	// where the menu's settings are kept, "" to not keep them
+	Err    error
 	Config string
 
 	cols, rows int
 	releases   bool
 	last       time.Time
 	acc        time.Duration
-	idle       int // ticks on the result screen
-	anim       int // ticks on any screen
+	idle       int
+	anim       int
 	lesson     *tutorial
-	bells      int // how many of the match's bells have been rung
+	bells      int
 }
 
 func NewApp(o Options) *App {
@@ -61,12 +58,10 @@ func NewApp(o Options) *App {
 	return a
 }
 
-// open straight into a saved match
 func NewReplay(o Options, rec *replay.Recording) *App {
 	return &App{opts: o, direct: true, screen: onMatch, match: NewPlayback(o, rec)}
 }
 
-// remembering the settings is a nicety, so failing to is not an error
 func (a *App) store() {
 	if a.Config != "" {
 		a.opts.Store(a.Config)
@@ -122,7 +117,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		now := time.Time(msg)
 		if !a.last.IsZero() {
-			// a long stall (suspend, slow terminal) shouldn't fast forward the match
+			// don't fast forward after a stall
 			a.acc += min(now.Sub(a.last), 100*time.Millisecond)
 		}
 		a.last = now
@@ -152,7 +147,6 @@ func (a *App) tick() {
 			a.screen, a.idle = onResult, 0
 		}
 	case onResult:
-		// a demo keeps going on its own
 		if a.idle++; a.opts.Demo && a.idle > 5*sim.Hz {
 			a.opts.Seed++
 			a.start()
@@ -169,7 +163,7 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 		if k == "esc" || (k == "q" && a.match.watching()) {
 			return a.leave()
 		}
-		// a held p would flick the pause on and off
+		// held p would flicker
 		if k == "p" && repeat {
 			break
 		}
@@ -226,7 +220,6 @@ func (a *App) key(k string, repeat bool) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-// back to the menu, or out if there never was one
 func (a *App) leave() (tea.Model, tea.Cmd) {
 	if a.screen == onMatch && a.match.world.Phase == sim.FullTime {
 		a.Err = a.match.Save()
@@ -265,7 +258,6 @@ func (a *App) View() tea.View {
 
 func TooSmall(cols, rows int) bool { return cols < 40 || rows < 18 }
 
-// a full screen view with everything the game asks of the terminal
 func Screen(content string) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
@@ -281,12 +273,9 @@ func Bold(s string) string  { return bold.Render(s) }
 func Gold(s string) string  { return gold.Render(s) }
 func Plain(s string) string { return hud.Render(s) }
 
-// a block of lines in the middle of the screen
 func Centre(cols, rows int, lines ...string) string { return Blocks(cols, rows, lines) }
 
-// blocks of lines, one under the other, each centred as a whole. it paints
-// every cell itself, since not every terminal lets a program set the
-// background colour.
+// paints every cell, some terminals ignore the bg
 func Blocks(cols, rows int, blocks ...[]string) string {
 	var out []string
 	pad := func(n int) string { return hud.Render(strings.Repeat(" ", max(n, 0))) }
@@ -314,7 +303,6 @@ func Blocks(cols, rows int, blocks ...[]string) string {
 	return strings.Join(out, "\n")
 }
 
-// the name of the game as big as cols allows, or plain where it doesn't fit
 func Logo(cols, rows int) []string {
 	const name = "KICKOFF"
 	t := render.Default
@@ -333,7 +321,7 @@ func (a *App) menu() [][]string {
 	logo := Logo(a.cols, a.rows)
 	var items []string
 	for i, item := range menu {
-		// padded by hand: %-12s counts bytes and the translations have accents
+		// %-12s counts bytes
 		name := strings.ToUpper(tr(item))
 		name += strings.Repeat(" ", max(16-lipgloss.Width(name), 1))
 		l := hud.Render("  " + name)
@@ -347,7 +335,6 @@ func (a *App) menu() [][]string {
 	}
 	foot := []string{dim.Render(tr("↑↓ move · ←→ change · enter pick"))}
 	blocks := [][]string{logo}
-	// the runners only where there is room to spare
 	if spare := a.rows - len(logo) - len(items) - 1; spare >= 6 {
 		wide := min(a.cols, 2*render.TextWidth("KICKOFF"))
 		blocks = append(blocks, []string{""}, render.Attract(wide, 3, a.anim, a.opts.theme()), []string{""})
@@ -356,7 +343,6 @@ func (a *App) menu() [][]string {
 	if a.rows-len(logo)-len(items) >= 8 {
 		blocks = append(blocks, []string{""})
 	}
-	// in an arcade the machine always asks you to press something
 	if a.anim/30%2 == 0 || a.cursor != 0 {
 		return append(blocks, foot)
 	}
@@ -375,7 +361,6 @@ var controls = [][2]string{
 	{"ctrl+c", "quit"},
 }
 
-// the keys, one per line
 func Controls(lang string) []string {
 	var lines []string
 	for _, c := range controls {
@@ -385,7 +370,6 @@ func Controls(lang string) []string {
 	return lines
 }
 
-// the final score and the stats table
 func (m *Match) Result(cols int) [][]string {
 	w := m.world
 	name := func(i int) string { return plate(m.theme.Teams[i], strings.ToUpper(m.TeamName(i))) }

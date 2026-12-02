@@ -2,7 +2,6 @@ package sim
 
 import "testing"
 
-// a kick on the run has to get clearly away from the kicker
 func TestKickOnTheRunGetsAway(t *testing.T) {
 	for _, shoot := range []bool{false, true} {
 		w := New(1, []int{0})
@@ -26,7 +25,6 @@ func TestKickOnTheRunGetsAway(t *testing.T) {
 func TestEarlyPressStillKicks(t *testing.T) {
 	w := New(1, []int{0})
 	run := Action{Move: Vec{1, 0}}
-	// step until just before the pick up, then press shoot
 	for w.Players[0].Pos.Dist(w.Ball.Pos) > reach+0.5 {
 		w.Step([]Action{run})
 	}
@@ -50,7 +48,6 @@ func TestKickLooseBall(t *testing.T) {
 
 func TestPassTargetIsWhoThePassGoesTo(t *testing.T) {
 	w := NewMatch(1)
-	// a midfielder on the ball, facing up the pitch at his forward
 	var mid, fwd int
 	for i, p := range w.Players {
 		if p.Team == 0 && p.Role == Midfielder {
@@ -65,7 +62,6 @@ func TestPassTargetIsWhoThePassGoesTo(t *testing.T) {
 	if got := w.PassTarget(mid); got != fwd {
 		t.Fatalf("facing the forward, target is %d, want %d", got, fwd)
 	}
-	// facing his own corner there is nobody to find
 	p.Pos, p.Facing = Vec{5, 5}, Vec{-1, 0}
 	if got := w.PassTarget(mid); got != -1 {
 		t.Fatalf("facing the wall, target is %d", got)

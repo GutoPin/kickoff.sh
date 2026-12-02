@@ -13,7 +13,6 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// the example bot, built once for the whole package
 func chaser(t *testing.T) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "chaser.wasm")
@@ -37,7 +36,7 @@ func play(w *sim.World, home, away interface {
 }
 
 func TestExampleBotPlaysBothSides(t *testing.T) {
-	// this test is about playing, not about speed: a busy ci runner can stall
+	// slow ci runners
 	TickLimit = 2 * time.Second
 	defer func() { TickLimit = 20 * time.Millisecond }()
 	path := chaser(t)
@@ -58,14 +57,13 @@ func TestExampleBotPlaysBothSides(t *testing.T) {
 		if b.Err() != nil {
 			t.Fatalf("team %d: bot stopped: %v", team, b.Err())
 		}
-		// a bot that got the mirroring wrong would chase shadows and never shoot
 		if s := w.Stats[team]; s.Possession < 5*sim.Hz || s.Shots == 0 {
 			t.Fatalf("team %d: bot barely played: %+v", team, s)
 		}
 	}
 }
 
-// buffer() returns 0 and tick() never returns
+// buffer() returns 0, tick() never returns
 var spinner = []byte{
 	0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
 	0x01, 0x08, 0x02, 0x60, 0x00, 0x01, 0x7f, 0x60, 0x00, 0x00,
@@ -104,7 +102,7 @@ func TestLoadRejectsWhatIsNotABot(t *testing.T) {
 	if _, err := Load(text, 0); err == nil {
 		t.Fatal("loaded a text file")
 	}
-	// a valid module with no exports: just the header
+	// header only
 	empty := filepath.Join(dir, "empty.wasm")
 	os.WriteFile(empty, spinner[:8], 0o644)
 	if _, err := Load(empty, 0); err == nil || !strings.Contains(err.Error(), "export") {
@@ -116,7 +114,7 @@ func TestLoadRejectsWhatIsNotABot(t *testing.T) {
 }
 
 func TestBotAskingForTooMuchMemoryIsRefused(t *testing.T) {
-	// the spinner again, but its memory starts at 600 pages, over the limit
+	// same with 600 pages
 	greedy := slices.Concat(spinner[:23], []byte{0x05, 0x04, 0x01, 0x00, 0xd8, 0x04}, spinner[28:])
 	path := filepath.Join(t.TempDir(), "greedy.wasm")
 	os.WriteFile(path, greedy, 0o644)

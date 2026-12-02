@@ -2,7 +2,7 @@ package render
 
 import "strings"
 
-// pixel capitals with two pixel stems, most significant bit on the left
+// msb on the left
 type glyph struct {
 	width int
 	rows  [7]uint
@@ -50,10 +50,9 @@ var glyphs = map[rune]glyph{
 	' ': {3, [7]uint{}},
 }
 
-// seven rows of letter and one of shadow
+// 7 plus shadow
 const letterRows = 8
 
-// CanWrite says whether every letter of text has a shape
 func CanWrite(text string) bool {
 	for _, r := range text {
 		if _, ok := glyphs[r]; !ok {
@@ -63,7 +62,6 @@ func CanWrite(text string) bool {
 	return true
 }
 
-// TextWidth is how many pixels wide text is, with its lean and its shadow
 func TextWidth(text string) int {
 	n := 2
 	for _, r := range text {
@@ -72,8 +70,6 @@ func TextWidth(text string) int {
 	return n
 }
 
-// leaning letters with a hard shadow, the top half in one colour and the
-// bottom half in the other. a letter pixel is k screen pixels.
 func letters(c canvas, x0, y0, k int, text string, top, bottom, shadow RGB) {
 	each := func(dx, dy int, colour func(row int) RGB) {
 		left := x0
@@ -98,7 +94,6 @@ func letters(c canvas, x0, y0, k int, text string, top, bottom, shadow RGB) {
 	})
 }
 
-// Title is a line of big letters as text rows, on a plain background
 func Title(text string, k int, top, bottom, shadow, bg RGB) []string {
 	c := newCanvas(TextWidth(text)*k, letterRows*k)
 	c.rect(0, 0, c.w, c.h, bg)
@@ -106,7 +101,6 @@ func Title(text string, k int, top, bottom, shadow, bg RGB) []string {
 	return strings.Split(c.cells(), "\n")
 }
 
-// big letters at the top, where they cover the least play, on a dark band or not
 func (c canvas) banner(text string, band bool, t Theme) {
 	w := TextWidth(text)
 	if w > c.w {

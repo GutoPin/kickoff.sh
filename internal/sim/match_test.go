@@ -25,7 +25,6 @@ func TestPassFindsTheTeamMate(t *testing.T) {
 	w := New(1, []int{0, 0})
 	w.Players[0].Pos, w.Players[1].Pos = Vec{30, 28}, Vec{50, 36}
 	w.Ball = Ball{Pos: Vec{31.5, 28}, Owner: 0, Last: 0}
-	// facing straight right, the mate is ~22 degrees off
 	w.Step([]Action{{Move: Vec{1, 0}, Pass: true}})
 	for range 60 {
 		w.Step(nil)
@@ -57,7 +56,6 @@ func TestTackleWinsTheBall(t *testing.T) {
 
 func TestKeeperStopsAStraightShot(t *testing.T) {
 	w := NewMatch(1)
-	// team 0 forward shoots from 25 out, straight at the keeper
 	w.Players[4].Pos = Vec{75, H / 2}
 	w.Players[4].Facing = Vec{1, 0}
 	w.Ball = Ball{Pos: Vec{76.5, H / 2}, Owner: 4, Last: 4}
@@ -76,7 +74,6 @@ func TestKeeperStopsAStraightShot(t *testing.T) {
 
 func TestShotIsPulledInsideThePosts(t *testing.T) {
 	w := New(1, []int{0})
-	// diagonal from the edge of the box would miss without help
 	shootFrom(w, Vec{80, H/2 - 12}, Vec{1, 1})
 	for range 60 {
 		w.Step(nil)

@@ -1,4 +1,3 @@
-// package narrate turns match events into a line of commentary.
 package narrate
 
 import (
@@ -11,7 +10,6 @@ import (
 
 var Langs = []string{"en", "es", "pt"}
 
-// %s is the team the event belongs to
 var lines = map[string]map[sim.EventKind][]string{
 	"en": {
 		sim.Kickoff: {"%s get us under way", "%s kick off", "here we go, %s on the ball"},
@@ -39,8 +37,6 @@ var lines = map[string]map[sim.EventKind][]string{
 	},
 }
 
-// commentary for an event, or "" when it isn't worth a word. pick chooses
-// between the variants.
 func Line(lang string, kind sim.EventKind, team string, pick int) string {
 	set := lines[lang][kind]
 	if len(set) == 0 {
@@ -53,7 +49,6 @@ func Line(lang string, kind sim.EventKind, team string, pick int) string {
 	return l
 }
 
-// guess the language from the environment, english if unsure
 func SystemLang() string {
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); len(v) >= 2 {

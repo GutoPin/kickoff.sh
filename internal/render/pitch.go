@@ -1,5 +1,4 @@
-// package render draws a world with ▀ cells: the foreground is the top pixel
-// and the background the bottom one, so rows count twice.
+// ▀ fg is the top pixel, bg the bottom one
 package render
 
 import (
@@ -24,7 +23,7 @@ type Theme struct {
 	Out, Grass, GrassAlt, Line, Net RGB
 	Teams                           [2]RGB
 	Ball, Marker                    RGB
-	Gold, Shade                     RGB // the lower half of big letters, and their shadow
+	Gold, Shade                     RGB
 	Skin, Shorts                    RGB
 }
 
@@ -43,7 +42,6 @@ var Default = Theme{
 	Shorts:   Hex("#1b2a22"),
 }
 
-// room drawn around the pitch, in pitch units, so the goals have depth
 const (
 	padX = sim.GoalDepth + 0.5
 	padY = 1.5
@@ -53,14 +51,12 @@ const (
 	boxHalf  = 14.0
 )
 
-// where the pitch landed on screen
 type Frame struct {
 	Cols, Rows int
-	scale      float64 // pixels per pitch unit
-	offX, offY float64 // pixel offset of the padded pitch
+	scale      float64
+	offX, offY float64
 }
 
-// the biggest pitch that fits cols x rows cells
 func Fit(cols, rows int) Frame {
 	pw, ph := float64(cols), float64(rows*2)
 	s := math.Min(pw/(sim.W+2*padX), ph/(sim.H+2*padY))
@@ -82,15 +78,14 @@ func (f Frame) toWorld(px, py int) sim.Vec {
 	}
 }
 
-// View is everything drawn on top of the world
 type View struct {
-	Player int    // under human control, -1 for none
-	Target int    // the one his pass would find, -1 for none
-	Banner string // big letters on a band across the pitch
-	Shout  string // big letters with nothing behind them, to keep the players in view
-	Replay string // small blinking letters in the corner, over dark scanlines
-	Cheer  bool   // the crowd jumps
-	Frame  int    // counts up, for whatever moves on its own
+	Player int
+	Target int
+	Banner string
+	Shout  string
+	Replay string
+	Cheer  bool
+	Frame  int
 }
 
 func Pitch(w *sim.World, f Frame, t Theme, v View) string {
@@ -103,7 +98,6 @@ func Pitch(w *sim.World, f Frame, t Theme, v View) string {
 	}
 
 	if b := w.Ball; b.Owner < 0 && b.Vel.Len() > 0.3 {
-		// a tail that fades out behind a moving ball
 		for i := 8; i > 0; i-- {
 			x, y := f.toPixel(b.Pos.Sub(b.Vel.Scale(float64(i) * 0.9)))
 			c.blend(int(x), int(y), t.Ball, 0.6-float64(i)*0.06)
@@ -113,7 +107,6 @@ func Pitch(w *sim.World, f Frame, t Theme, v View) string {
 		p := &w.Players[i]
 		shirt := t.Teams[p.Team]
 		if p.Role == sim.Keeper {
-			// keepers wear a paler shirt
 			shirt = RGB{shirt.R/2 + 110, shirt.G/2 + 110, shirt.B/2 + 110}
 		}
 		x, y := f.toPixel(p.Pos)
@@ -130,7 +123,6 @@ func Pitch(w *sim.World, f Frame, t Theme, v View) string {
 		p := &w.Players[v.Player]
 		x, y := f.toPixel(p.Pos)
 		c.pointer(x, y, 2.8*f.scale+1, p.Facing, t.Marker)
-		// straight up, the arrow is over his head already
 		if p.Facing.Norm().Y > -0.9 {
 			c.rect(int(x)-1, int(y)-2-3*f.unit(), 3, 1, t.Marker)
 			c.rect(int(x), int(y)-1-3*f.unit(), 1, 1, t.Marker)
@@ -160,11 +152,9 @@ func Pitch(w *sim.World, f Frame, t Theme, v View) string {
 	return c.cells()
 }
 
-// screen pixels per sprite pixel
 func (f Frame) unit() int { return max(1, int(math.Round(f.scale*0.85))) }
 
-// straight lines are placed by pixel, not by distance, so each comes out
-// exactly one pixel thick whatever the scale
+// by pixel so lines stay 1px thick
 type marks struct {
 	left, right, top, bottom, half int
 	boxL, boxR, boxTop, boxBot     int
@@ -212,7 +202,6 @@ func ground(f Frame, m marks, x, y int, t Theme, v View) RGB {
 	return t.GrassAlt
 }
 
-// people in the stands: a few dim dots, which jump about after a goal
 func crowd(x, y int, t Theme, v View) RGB {
 	jump := 0
 	if v.Cheer {

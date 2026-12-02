@@ -12,25 +12,23 @@ import (
 
 type frameMsg struct{}
 
-// sessions only redraw. the match itself runs in the room.
 func frame() tea.Cmd {
 	return tea.Tick(time.Second/30, func(time.Time) tea.Msg { return frameMsg{} })
 }
 
 var lobby = []string{"new room, 1 v 1", "new room, 2 v 2", "join a room", "leave"}
 
-// one person's screen: the lobby, then a room
 type session struct {
 	hub  *Hub
 	me   *Member
 	room *Room
 
 	cursor     int
-	typing     bool // entering a room code
+	typing     bool
 	code       string
-	note       string // why the last thing didn't work
+	note       string
 	mute       bool
-	bells      int // how many of the match's bells have been rung
+	bells      int
 	heard      *ui.Match
 	cols, rows int
 }
@@ -39,7 +37,7 @@ func newSession(h *Hub, name string) *session {
 	return &session{hub: h, me: &Member{Name: cleanName(name), Team: Watching}}
 }
 
-// names come from strangers and end up on other people's terminals
+// names come from strangers
 func cleanName(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -59,7 +57,6 @@ func (s *session) Init() tea.Cmd { return frame() }
 func (s *session) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case frameMsg:
-		// ring for goals the room's match scored since the last frame
 		ring := false
 		s.locked(func() {
 			n := 0
@@ -67,7 +64,6 @@ func (s *session) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if s.room != nil && s.room.match != nil {
 				m, n = s.room.match, s.room.match.Bells()
 			}
-			// somebody who walks in mid match doesn't get the goals he missed
 			if m != s.heard {
 				s.heard, s.bells = m, n
 			}
@@ -114,7 +110,6 @@ func (s *session) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-// run f holding the room's lock, or just run it when there is no room
 func (s *session) locked(f func()) {
 	if s.room != nil {
 		s.room.mu.Lock()
@@ -185,7 +180,6 @@ func (s *session) roomKey(k string, repeat bool) {
 	}
 	switch {
 	case r.match == nil:
-		// in the lobby of the room: pick a side, then anyone can kick off
 		switch k {
 		case "a", "left":
 			r.sit(s.me, 0)

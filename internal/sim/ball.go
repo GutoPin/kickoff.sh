@@ -17,7 +17,7 @@ func (w *World) moveBall() {
 		return
 	}
 
-	// small sub steps so a hard shot can't jump over a post
+	// sub steps or shots tunnel through posts
 	n := max(1, int(math.Ceil(b.Vel.Len()/0.4)))
 	for range n {
 		b.Pos = b.Pos.Add(b.Vel.Scale(1 / float64(n)))
@@ -38,8 +38,6 @@ func (w *World) moveBall() {
 	w.touchBall()
 }
 
-// the nearest player in reach takes the ball if he can control it. a ball
-// too fast for him bounces off his body, or off a keeper's gloves.
 func (w *World) touchBall() {
 	b := &w.Ball
 	best, bestD := -1, 0.0
@@ -77,7 +75,6 @@ func (w *World) touchBall() {
 	}
 }
 
-// keepers reach further, but only inside their own box
 func (w *World) reachOf(p *Player) float64 {
 	if p.Role == Keeper && math.Abs(p.Pos.X-OwnGoal(p.Team).X) < 13 && math.Abs(p.Pos.Y-H/2) < 14 {
 		return keeperReach
@@ -85,7 +82,6 @@ func (w *World) reachOf(p *Player) float64 {
 	return reach
 }
 
-// keep the ball inside the goal, and score it once it is all the way over
 func (w *World) inNet() {
 	b := &w.Ball
 	left := b.Pos.X < W/2
@@ -98,7 +94,6 @@ func (w *World) inNet() {
 		line = W
 	}
 	bad := (left && b.Pos.X < back) || (!left && b.Pos.X > back)
-	// once it's a goal the ball stays in, even off the back of the net
 	out := w.Phase == Scored && ((left && b.Pos.X > line) || (!left && b.Pos.X < line))
 	if bad || out {
 		b.Pos.X = back
@@ -150,7 +145,6 @@ func (w *World) bounceBall() {
 			}
 		}
 	}
-	// end walls only outside the mouth, the posts guard its edges
 	if (b.Pos.X < BallRadius || b.Pos.X > W-BallRadius) && !inMouth(b.Pos.Y) {
 		b.Pos.X = clamp(b.Pos.X, BallRadius, W-BallRadius)
 		b.Vel.X = -float64(b.Vel.X * bounce)

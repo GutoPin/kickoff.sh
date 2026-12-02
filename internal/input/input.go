@@ -1,11 +1,8 @@
-// package input turns key events into sim actions. most terminals never send
-// key releases, so a press keeps a direction on for a while and repeats renew it.
 package input
 
 import "github.com/GutoPin/kickoff.sh/internal/sim"
 
-// in ticks at 60 hz. firstHold has to outlast the os repeat delay, which is
-// around 500 ms by default on windows and most linux desktops.
+// ticks, the first must outlast the os repeat delay
 const (
 	FirstHold  = 33 // ~550 ms
 	RepeatHold = 9  // ~150 ms
@@ -27,30 +24,26 @@ var dirs = map[string]dir{
 	"d": right, "right": right,
 }
 
-// IsMove says whether key is one of the directions
 func IsMove(key string) bool {
 	_, ok := dirs[key]
 	return ok
 }
 
 type State struct {
-	// release is true once the terminal said it reports key releases
 	release bool
 
-	until [4]int  // timer mode: tick each direction stays on until
+	until [4]int  // timer mode
 	held  [4]bool // release mode
-	order [4]int  // when each direction last went down, newest wins on conflict
+	order [4]int
 	n     int
 
 	pass, shoot, sprint, tackle bool
 }
 
-// switch to real releases once the terminal confirms it sends them
 func (s *State) UseReleases() { s.release = true }
 
 func (s *State) Releases() bool { return s.release }
 
-// now is the current sim tick
 func (s *State) Press(key string, now int) {
 	switch key {
 	case "j":
@@ -65,8 +58,7 @@ func (s *State) Press(key string, now int) {
 		s.move(key, now)
 		return
 	}
-	// the os stops repeating a held key once another goes down, so keep
-	// running a little longer instead of stopping mid sprint
+	// the os stops repeating when another key goes down
 	if !s.release {
 		for d, u := range s.until {
 			if u > now {
@@ -96,27 +88,24 @@ func (s *State) move(key string, now int) {
 	s.n++
 	s.order[d] = s.n
 	s.until[d] = now + FirstHold
-	// pressing the opposite way should turn at once, not wait for a timeout
 	s.until[opposite(d)] = 0
 }
 
-// only called in release mode
+// release mode
 func (s *State) Release(key string) {
 	if d, ok := dirs[key]; ok {
 		s.held[d] = false
 	}
 }
 
-// drop every held key, e.g. when the window loses focus
 func (s *State) Clear() { *s = State{release: s.release} }
 
-// this tick's action. one-shot buttons are cleared.
 func (s *State) Action(now int) sim.Action {
 	var on [4]bool
 	for d := range on {
 		on[d] = s.held[d] || (!s.release && s.until[d] > now)
 	}
-	// both ways at once: keep the newer one
+	// newest wins
 	for _, d := range []dir{up, left} {
 		if o := opposite(d); on[d] && on[o] {
 			if s.order[d] > s.order[o] {

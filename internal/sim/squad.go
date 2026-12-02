@@ -3,14 +3,13 @@ package sim
 type Role int
 
 const (
-	Free Role = iota // no formation, used by tests and practice
+	Free Role = iota
 	Keeper
 	Defender
 	Midfielder
 	Forward
 )
 
-// five a side for the team attacking right. the other side is mirrored.
 var squad = []struct {
 	Role Role
 	Home Vec
@@ -22,7 +21,6 @@ var squad = []struct {
 	{Forward, Vec{41, 23}},
 }
 
-// five a side. players 0-4 are team 0, 5-9 team 1.
 func NewMatch(seed uint64) *World {
 	w := New(seed, nil)
 	for team := range 2 {
@@ -39,7 +37,6 @@ func NewMatch(seed uint64) *World {
 	return w
 }
 
-// the player of team closest to pos, or -1. outfield skips the keeper.
 func (w *World) Nearest(team int, pos Vec, outfield bool) int {
 	best, bestD := -1, 0.0
 	for i := range w.Players {
@@ -54,7 +51,6 @@ func (w *World) Nearest(team int, pos Vec, outfield bool) int {
 	return best
 }
 
-// +1 for the team going right, -1 for the one going left
 func Attack(team int) float64 {
 	if team == 0 {
 		return 1
@@ -62,7 +58,6 @@ func Attack(team int) float64 {
 	return -1
 }
 
-// centre of the goal that team defends
 func OwnGoal(team int) Vec {
 	if team == 0 {
 		return Vec{0, H / 2}
@@ -70,7 +65,6 @@ func OwnGoal(team int) Vec {
 	return Vec{W, H / 2}
 }
 
-// push overlapping players apart
 func (w *World) separate() {
 	const gap = 2 * PlayerRadius * 0.9
 	for i := range w.Players {

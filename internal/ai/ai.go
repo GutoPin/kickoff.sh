@@ -1,5 +1,3 @@
-// package ai plays one team. each player keeps a formation spot that slides
-// with the ball, and the one nearest the ball leaves it to press or attack.
 package ai
 
 import (
@@ -20,16 +18,15 @@ const (
 
 var Levels = []string{"easy", "normal", "hard"}
 
-// what changes with the level
 type skill struct {
-	react    int     // ticks between decisions
-	aim      float64 // shot and pass error, radians
-	tackle   float64 // chance per decision to go in when in range
-	shootAt  float64 // distance from goal where he pulls the trigger
-	pressure float64 // how close an opponent gets before he passes
-	pace     float64 // share of full running speed
+	react    int     // ticks
+	aim      float64 // radians
+	tackle   float64
+	shootAt  float64
+	pressure float64
+	pace     float64
 	sprint   bool
-	keeper   int // ticks between a keeper's decisions
+	keeper   int
 }
 
 var skills = [...]skill{
@@ -43,17 +40,13 @@ type Controller struct {
 	skill
 	rng  *rand.Rand
 	last []sim.Action
-	next []int // tick of each player's next decision
+	next []int
 }
 
-// the seed only feeds the team's own mistakes, so the same seed plays the
-// same match.
 func New(team int, level Level, seed uint64) *Controller {
 	return &Controller{team: team, skill: skills[level], rng: rand.New(rand.NewPCG(seed, uint64(team)+1))}
 }
 
-// fill in acts for every player of the team, except the ones in skip that
-// humans are driving.
 func (c *Controller) Act(w *sim.World, acts []sim.Action, skip ...int) {
 	if len(c.last) != len(w.Players) {
 		c.last = make([]sim.Action, len(w.Players))
@@ -64,7 +57,7 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip ...int) {
 			continue
 		}
 		if w.Tick >= c.next[i] {
-			// uneven gaps, so players don't think in step with each other
+			// uneven so they don't think in step
 			c.next[i] = w.Tick + c.react/2 + c.rng.IntN(c.react+1)
 			if w.Players[i].Role == sim.Keeper {
 				c.next[i] = w.Tick + c.keeper
@@ -77,7 +70,6 @@ func (c *Controller) Act(w *sim.World, acts []sim.Action, skip ...int) {
 			acts[i] = c.last[i]
 			continue
 		}
-		// between decisions keep running the same way, without the buttons
 		acts[i] = sim.Action{Move: c.last[i].Move}
 	}
 }
@@ -99,8 +91,7 @@ func (c *Controller) decide(w *sim.World, i int, skip []int) sim.Action {
 	return c.arrive(w, i, c.spot(w, i, ours))
 }
 
-// the outfield player nearest the ball. players driven by humans don't
-// count, so somebody still closes down when the human is elsewhere.
+// skips humans so somebody still presses
 func (c *Controller) presser(w *sim.World, skip []int) int {
 	to := ballAhead(w, 12)
 	best, bestD := -1, 0.0
@@ -116,12 +107,10 @@ func (c *Controller) presser(w *sim.World, skip []int) int {
 	return best
 }
 
-// where the ball will be in a few ticks, roughly
 func ballAhead(w *sim.World, ticks float64) sim.Vec {
 	return w.Ball.Pos.Add(w.Ball.Vel.Scale(ticks))
 }
 
-// the formation position, slid towards the ball
 func (c *Controller) spot(w *sim.World, i int, ours bool) sim.Vec {
 	me := &w.Players[i]
 	dir := sim.Attack(c.team)
@@ -132,11 +121,9 @@ func (c *Controller) spot(w *sim.World, i int, ours bool) sim.Vec {
 	if ours {
 		s.X += dir * 9
 		if me.Role == sim.Forward {
-			// stay ahead of the ball to give a pass forward
 			s.X = ball.X + dir*14
 		}
 	} else if me.Role == sim.Defender {
-		// goal side of the ball
 		own := sim.OwnGoal(c.team)
 		s = s.Lerp(ball.Lerp(own, 0.5), 0.5)
 	}
@@ -145,7 +132,6 @@ func (c *Controller) spot(w *sim.World, i int, ours bool) sim.Vec {
 	return s
 }
 
-// run to a point and ease off near it, keeping clear of team mates
 func (c *Controller) arrive(w *sim.World, i int, to sim.Vec) sim.Action {
 	me := &w.Players[i]
 	d := to.Sub(me.Pos)
@@ -189,18 +175,15 @@ func (c *Controller) onBall(w *sim.World, i int) sim.Action {
 			return c.passTo(w, i, mate)
 		}
 		if dir*(me.Pos.X-sim.W/2) < -20 {
-			// trapped near our own goal: hoof it
 			return sim.Action{Move: sim.Vec{X: dir, Y: c.rng.Float64() - 0.5}, Shoot: true}
 		}
 	}
-	// a clearly better placed team mate gets it even without pressure
 	if mate := c.bestPass(w, i, 22); mate >= 0 {
 		return c.passTo(w, i, mate)
 	}
 
 	move := toGoal.Norm()
 	if opp >= 0 && oppDist < 9 {
-		// swerve round whoever is in the way
 		away := me.Pos.Sub(w.Players[opp].Pos).Norm()
 		side := sim.Vec{X: -move.Y, Y: move.X}
 		if side.Dot(away) < 0 {
@@ -211,7 +194,6 @@ func (c *Controller) onBall(w *sim.World, i int) sim.Action {
 	return sim.Action{Move: move, Sprint: oppDist > 6 && oppDist < 14}
 }
 
-// a keeper with the ball in his hands finds a team mate or kicks long
 func (c *Controller) distribute(w *sim.World, i int) sim.Action {
 	if mate := c.bestPass(w, i, -100); mate >= 0 {
 		return c.passTo(w, i, mate)
@@ -224,14 +206,11 @@ func (c *Controller) keep(w *sim.World, i int) sim.Action {
 	own := sim.OwnGoal(c.team)
 	dir := sim.Attack(c.team)
 	ball := w.Ball.Pos
-	// a loose ball in the box that he gets to first is his
 	if w.Ball.Owner < 0 && ball.Dist(own) < 13 && w.Ball.Vel.Len() < 1.2 {
 		if _, d := c.nearestOpponent(w, ball); d > me.Pos.Dist(ball) {
 			return sim.Action{Move: ball.Sub(me.Pos).Norm()}
 		}
 	}
-	// come a few steps off the line towards the ball to narrow the angle,
-	// and step across early when a shot is on its way
 	to := own.Add(ball.Sub(own).Limit(4.5))
 	if v := w.Ball.Vel; v.X*dir < -0.5 {
 		t := (to.X - ball.X) / v.X
@@ -243,8 +222,6 @@ func (c *Controller) keep(w *sim.World, i int) sim.Action {
 	return sim.Action{Move: d.Limit(1.5).Scale(1 / 1.5), Sprint: d.Len() > 3}
 }
 
-// the team mate worth passing to, or -1. gain is how much
-// further up the pitch he has to be for the pass to be worth it.
 func (c *Controller) bestPass(w *sim.World, i int, gain float64) int {
 	me := &w.Players[i]
 	dir := sim.Attack(c.team)
@@ -267,7 +244,6 @@ func (c *Controller) bestPass(w *sim.World, i int, gain float64) int {
 	return best
 }
 
-// is an opponent standing close to the line from a to b?
 func (c *Controller) blocked(w *sim.World, a, b sim.Vec) bool {
 	ab := b.Sub(a)
 	for j := range w.Players {
@@ -287,7 +263,6 @@ func (c *Controller) passTo(w *sim.World, i, mate int) sim.Action {
 	return sim.Action{Move: c.wobble(w.Players[mate].Pos.Sub(w.Players[i].Pos)), Pass: true}
 }
 
-// the spot inside the posts furthest from their keeper
 func (c *Controller) corner(w *sim.World) sim.Vec {
 	goal := sim.OwnGoal(1 - c.team)
 	keeperY := goal.Y
@@ -303,7 +278,6 @@ func (c *Controller) corner(w *sim.World) sim.Vec {
 	return sim.Vec{X: goal.X, Y: y}
 }
 
-// turn a direction by the level's aiming error
 func (c *Controller) wobble(v sim.Vec) sim.Vec {
 	a := c.rng.NormFloat64() * c.aim
 	sin, cos := math.Sin(a), math.Cos(a)
@@ -319,7 +293,6 @@ func (c *Controller) nearestOpponent(w *sim.World, pos sim.Vec) (int, float64) {
 	return i, w.Players[i].Pos.Dist(pos)
 }
 
-// a whole match between two controllers
 func Play(seed uint64, home, away Level, length int) *sim.World {
 	w := sim.NewMatch(seed)
 	w.Length = length

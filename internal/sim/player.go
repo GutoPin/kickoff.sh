@@ -67,7 +67,6 @@ func (w *World) movePlayer(i int, a Action) {
 	}
 }
 
-// a slide that reaches the ball knocks it on, and off an opponent's feet
 func (w *World) slideInto(i int) {
 	p, b := &w.Players[i], &w.Ball
 	if p.noKick > 0 || b.Owner == i || p.Pos.Dist(b.Pos) > reach+0.3 {
@@ -95,7 +94,6 @@ func (w *World) kick(i int) {
 	var vel Vec
 	kind := Pass
 	if p.kickShot {
-		// a hard kick that isn't at the other goal is a clearance, not a shot
 		dir, onGoal := w.aimShot(p)
 		kind = Clearance
 		if onGoal && dir.X*Attack(p.Team) > 0 {
@@ -111,8 +109,6 @@ func (w *World) kick(i int) {
 	w.emit(Event{Kind: kind, Player: i, Team: p.Team})
 }
 
-// the team mate a pass from player i would go to, -1 when it would go
-// straight: the one he is most nearly facing, nearer ones first.
 func (w *World) PassTarget(i int) int {
 	p := &w.Players[i]
 	best, bestScore := -1, 0.0
@@ -131,7 +127,6 @@ func (w *World) PassTarget(i int) int {
 	return best
 }
 
-// a pass bends towards its target and leads him a little
 func (w *World) aimPass(i int) Vec {
 	p := &w.Players[i]
 	best := w.PassTarget(i)
@@ -145,8 +140,7 @@ func (w *World) aimPass(i int) Vec {
 	return target.Sub(w.Ball.Pos).Norm().Scale(speed)
 }
 
-// a shot that is heading roughly for a goal gets pulled inside the posts,
-// since eight directions are not enough to aim with.
+// 8 directions can't aim, bend it inside the posts
 func (w *World) aimShot(p *Player) (Vec, bool) {
 	f := p.Facing
 	if math.Abs(f.X) < 0.3 {

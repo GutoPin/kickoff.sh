@@ -39,27 +39,23 @@ var pitches = []struct {
 
 var minutes = []int{2, 3, 5}
 
-// everything the menu can change, plus what the command line set. the
-// menu's part is what gets saved between runs.
 type Options struct {
 	Level   ai.Level `json:"level"`
-	Home    int      `json:"home"` // index into Teams
+	Home    int      `json:"home"`
 	Away    int      `json:"away"`
 	Pitch   int      `json:"pitch"`
-	Minutes int      `json:"minutes"` // index into minutes
+	Minutes int      `json:"minutes"`
 	Lang    string   `json:"lang"`
-	Sound   bool     `json:"sound"` // ring the terminal bell on goals
+	Sound   bool     `json:"sound"`
 	Seed    uint64   `json:"-"`
-	Demo    bool     `json:"-"` // cpu against cpu, forever
-	Record  string   `json:"-"` // file to save the match to
+	Demo    bool     `json:"-"`
+	Record  string   `json:"-"`
 }
 
 func DefaultOptions() Options {
 	return Options{Level: ai.Normal, Home: 0, Away: 1, Minutes: 1, Lang: "en", Sound: true}
 }
 
-// take the menu's settings from a file written by Store. a missing or
-// damaged file changes nothing: it may have been edited by hand.
 func (o *Options) Load(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -92,13 +88,11 @@ var langNames = map[string]string{"en": "english", "es": "español", "pt": "port
 
 func cycle(v, by, n int) int { return (v + by + n) % n }
 
-// step one of the menu's settings forwards or backwards
 func (o *Options) Change(item string, by int) {
 	switch item {
 	case "level":
 		o.Level = ai.Level(cycle(int(o.Level), by, len(ai.Levels)))
 	case "your team":
-		// two teams in the same shirt would be unplayable
 		if o.Home = cycle(o.Home, by, len(Teams)); o.Home == o.Away {
 			o.Home = cycle(o.Home, by, len(Teams))
 		}
@@ -117,7 +111,6 @@ func (o *Options) Change(item string, by int) {
 	}
 }
 
-// how a setting reads on screen, "" for items that are not settings
 func (o Options) Value(item string) string {
 	team := func(i int) string {
 		return bold.Foreground(lipgloss.Color(Teams[i].Colour.String())).Render("■ " + Teams[i].Name)

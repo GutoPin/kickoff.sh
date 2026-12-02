@@ -11,12 +11,10 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// a lesson plays a small scene over and over on the real sim. player 0 is
-// the one being shown, and the person at the keyboard can take him over.
 type lesson struct {
 	name, text string
 	keys       []string
-	ticks      int // before the scene starts again
+	ticks      int
 	scene      func() *sim.World
 	script     func(w *sim.World, t int) sim.Action
 	others     func(w *sim.World, acts []sim.Action)
@@ -24,12 +22,11 @@ type lesson struct {
 }
 
 const (
-	keyLit  = 14 // ticks a key cap stays lit after a press
+	keyLit  = 14
 	niceFor = 70
-	tryFor  = 12 * sim.Hz // then the scene goes back to showing it
+	tryFor  = 12 * sim.Hz
 )
 
-// players where the lesson wants them. the ball starts at from's feet.
 func scene(from int, players ...sim.Player) *sim.World {
 	var teams []int
 	for _, p := range players {
@@ -140,13 +137,13 @@ var lessons = []lesson{
 }
 
 type tutorial struct {
-	page  int // the one after the last lesson lists every key
+	page  int
 	world *sim.World
 	keys  input.State
 	yours bool
-	t     int // ticks into this run of the scene
+	t     int
 	nice  int
-	lit   map[string]int // ticks each key cap stays lit
+	lit   map[string]int
 }
 
 func newTutorial(page int, releases bool) *tutorial {
@@ -161,7 +158,7 @@ func newTutorial(page int, releases bool) *tutorial {
 func (t *tutorial) reset() {
 	t.t, t.nice, t.lit = 0, 0, map[string]int{}
 	if !t.keys.Releases() {
-		// timers count the old scene's ticks
+		// timers belong to the old scene
 		t.keys.Clear()
 	}
 	if t.page < len(lessons) {
@@ -201,7 +198,6 @@ func (t *tutorial) tick() {
 	}
 }
 
-// keep the caps of the keys this action needs lit for a moment
 func (t *tutorial) light(a sim.Action) {
 	for k := range t.lit {
 		t.lit[k]--
@@ -219,7 +215,6 @@ func (t *tutorial) light(a sim.Action) {
 	}
 }
 
-// reports whether the tutorial is over
 func (t *tutorial) press(k string, repeat bool) bool {
 	switch k {
 	case "esc", "q":

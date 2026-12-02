@@ -19,7 +19,6 @@ func TestRoomFillsUpAndEmpties(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// one a side: the first two play each other, the third watches
 	if ana.Team != 0 || ben.Team != 1 || cat.Team != Watching {
 		t.Fatalf("teams: %d %d %d", ana.Team, ben.Team, cat.Team)
 	}
@@ -31,7 +30,6 @@ func TestRoomFillsUpAndEmpties(t *testing.T) {
 	if ana.Seat == nil || ben.Seat == nil || cat.Seat != nil {
 		t.Fatal("players should be seated and the spectator not")
 	}
-	// ana runs onto the ball, which only works if her keys reach the match
 	ana.Seat.Keys.Press("d", 0)
 	for r.match.World().Tick < 30 {
 		r.match.Tick()
@@ -42,7 +40,6 @@ func TestRoomFillsUpAndEmpties(t *testing.T) {
 	}
 	r.mu.Unlock()
 
-	// ana drops: her seat frees up mid match and cat can take it
 	h.Leave(ana)
 	h.Leave(ana)
 	r.mu.Lock()

@@ -6,12 +6,9 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// somebody who has just started: drives one player with eight directions and
-// slow reactions, runs at the ball, then at the goal, and shoots when close.
-// never passes, tackles or sprints. the rest of the team is the normal cpu,
-// as in a real match.
+// slow, never passes or sprints
 func beginner(seed uint64, level Level) (us, them int) {
-	const react = 33 // as long as one key press lasts without release events
+	const react = 33 // one press in timer mode
 	w := sim.NewMatch(seed)
 	mates, rival := New(0, Normal, seed), New(1, level, seed)
 	acts := make([]sim.Action, len(w.Players))

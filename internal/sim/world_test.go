@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// random but repeatable inputs for two players
 func script(seed uint64, n int) [][]Action {
 	r := rand.New(rand.NewPCG(seed, 1))
 	out := make([][]Action, n)

@@ -1,5 +1,3 @@
-// package bot runs a team written by somebody else as a webassembly module.
-// examples/bots has the layout of the buffer it reads and writes.
 package bot
 
 import (
@@ -17,11 +15,10 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// a variable so tests on slow machines can give bots more time
 var TickLimit = 20 * time.Millisecond
 
 const (
-	memPages  = 512 // 32 MB
+	memPages  = 512 // 32 mb
 	maxFile   = 16 << 20
 	loadLimit = 10 * time.Second
 
@@ -30,7 +27,6 @@ const (
 	bufBytes  = 256
 )
 
-// compiled modules are kept, a league loads the same bot for every match
 var cache = wazero.NewCompilationCache()
 
 type Bot struct {
@@ -43,8 +39,7 @@ type Bot struct {
 	err  error
 }
 
-// load a bot to play for team. the module gets no files, no network and no
-// clock: all it can do is compute.
+// no files, no network, no clock
 func Load(path string, team int) (*Bot, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -68,7 +63,7 @@ func Load(path string, team int) (*Bot, error) {
 		b.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	// toolchains that target wasi import it even if the bot never uses it
+	// wasi toolchains always import it
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
 		return fail(err)
 	}
@@ -100,11 +95,8 @@ func Load(path string, team int) (*Bot, error) {
 
 func (b *Bot) Close() { b.rt.Close(context.Background()) }
 
-// why the bot stopped playing, nil while it is still fine
 func (b *Bot) Err() error { return b.err }
 
-// same shape as the cpu's controller. a bot that crashed or ran out of time
-// stops for the rest of the match and its players stand still.
 func (b *Bot) Act(w *sim.World, acts []sim.Action, _ ...int) {
 	mine := b.players(w)
 	for _, i := range mine[:5] {
@@ -135,7 +127,7 @@ func (b *Bot) Act(w *sim.World, acts []sim.Action, _ ...int) {
 	for n, i := range mine[:5] {
 		f := func(k int) float32 {
 			v := math.Float32frombits(binary.LittleEndian.Uint32(out[(n*3+k)*4:]))
-			// never trust a number from outside: nan would poison the whole match
+			// nan would poison the sim
 			if v != v || v > 1e6 || v < -1e6 {
 				return 0
 			}
@@ -152,7 +144,6 @@ func (b *Bot) Act(w *sim.World, acts []sim.Action, _ ...int) {
 	}
 }
 
-// player indexes in the order the bot sees them: ours first, keeper in front
 func (b *Bot) players(w *sim.World) []int {
 	var ours, theirs []int
 	for i := range w.Players {
@@ -167,7 +158,7 @@ func (b *Bot) players(w *sim.World) []int {
 
 func (b *Bot) write(w *sim.World, order []int) {
 	side := sim.Attack(b.team)
-	// the away side sees the pitch turned half a circle
+	// away sees the pitch rotated
 	pos := func(v sim.Vec) (float64, float64) {
 		if side < 0 {
 			return sim.W - v.X, sim.H - v.Y

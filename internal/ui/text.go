@@ -1,7 +1,5 @@
 package ui
 
-// everything on screen is written in english and looked up here. a string
-// with no translation stays in english.
 var text = map[string]map[string]string{
 	"es": {
 		"wasd / arrows":                    "wasd / flechas",

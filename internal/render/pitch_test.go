@@ -27,7 +27,6 @@ func TestPitchFillsTheGivenCells(t *testing.T) {
 }
 
 func TestPitchKeepsItsShape(t *testing.T) {
-	// a tall narrow terminal should letterbox, not stretch
 	f := Fit(60, 60)
 	wide := f.scale * (sim.W + 2*padX)
 	if wide > 60 || f.offY <= 0 {

@@ -53,13 +53,13 @@ func TestMenuStartsAMatch(t *testing.T) {
 	if a.screen != onMenu || !strings.Contains(a.View().Content, "HOW TO PLAY") {
 		t.Fatal("should open on the menu")
 	}
-	press(a, "down") // how to play
-	press(a, "down") // level
+	press(a, "down")
+	press(a, "down")
 	press(a, "right")
 	if a.opts.Level != 2 {
 		t.Fatalf("level did not change: %v", a.opts.Level)
 	}
-	press(a, "down") // your team
+	press(a, "down")
 	for range len(Teams) {
 		press(a, "right")
 		if a.opts.Home == a.opts.Away {
@@ -102,7 +102,6 @@ func TestControlFollowsTheBall(t *testing.T) {
 	if w.Players[a.player].Role != sim.Forward || a.player == b.player || b.player < 0 {
 		t.Fatalf("kickoff: seats got players %d and %d", a.player, b.player)
 	}
-	// ball rolls back to a defender: one seat should move to him, not to the keeper
 	w.Ball.Pos = w.Players[1].Pos.Add(sim.Vec{X: 3})
 	m.assign()
 	if a.player != 1 && b.player != 1 {
@@ -124,7 +123,6 @@ func TestTeamMatesKeepTheirOwnPlayers(t *testing.T) {
 	a, b := m.Sit(0), m.Sit(0)
 	w := m.world
 	m.assign()
-	// the ball goes to the player b is driving: a must not take him over
 	mine := b.player
 	w.Ball.Owner, w.Ball.Pos = mine, w.Players[mine].Pos
 	m.assign()
@@ -133,7 +131,6 @@ func TestTeamMatesKeepTheirOwnPlayers(t *testing.T) {
 	}
 }
 
-// a whole demo match: goals get replayed, the result shows up, the next one starts
 func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 	a := newApp(true)
 	a.opts.Minutes = 0
@@ -167,7 +164,6 @@ func TestDemoRunsThroughReplayAndResult(t *testing.T) {
 	if err != nil || len(rec.Actions) == 0 {
 		t.Fatalf("match was not recorded: %v", err)
 	}
-	// watching it back ends on the same score
 	b := NewReplay(DefaultOptions(), rec)
 	b.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	for i := 0; i < 10*60*sim.Hz && b.screen == onMatch; i++ {
@@ -222,7 +218,6 @@ func TestMenuAndControlsFitTheSmallestScreen(t *testing.T) {
 	}
 }
 
-// the scenes have to keep showing what they say they show
 func TestLessonsDoWhatTheySay(t *testing.T) {
 	for i, l := range lessons {
 		tu := newTutorial(i, false)
@@ -253,7 +248,6 @@ func TestTutorialKeys(t *testing.T) {
 	if a.screen != onTutorial || a.lesson.yours {
 		t.Fatal("should open showing the first lesson")
 	}
-	// a game key takes the player over
 	a.key("d", false)
 	x := a.lesson.world.Players[0].Pos.X
 	for range 20 {
@@ -299,11 +293,9 @@ func TestKickoffWaitsInFormation(t *testing.T) {
 	if w.Ball.Pos != (sim.Vec{X: sim.W / 2, Y: sim.H / 2}) {
 		t.Fatalf("ball at %v", w.Ball.Pos)
 	}
-	// shooting before the whistle must not have queued a shot
 	if a := m.seats[0].Keys.Action(0); a.Shoot {
 		t.Fatal("a key from before the kickoff got through")
 	}
-	// nobody moves until the human does, or takes too long
 	for range goTicks + waitTicks/2 {
 		m.Tick()
 	}
@@ -321,7 +313,6 @@ func TestKickoffWaitsInFormation(t *testing.T) {
 	if idle.world.Tick == 0 {
 		t.Fatal("the match never starts without a key")
 	}
-	// after a goal everybody waits again
 	m.hold, w.Phase = 0, sim.Playing
 	for w.Phase != sim.Scored {
 		w.Ball = sim.Ball{Pos: sim.Vec{X: 99, Y: 28}, Vel: sim.Vec{X: 2}, Owner: -1, Last: 4}
@@ -395,7 +386,6 @@ func TestPauseStopsTheClock(t *testing.T) {
 	if m.world.Tick != 1 {
 		t.Fatal("the match did not resume")
 	}
-	// with other people in it there is nothing to pause
 	on := NewOnline(DefaultOptions())
 	on.hold = 0
 	on.Press(on.Sit(0), "p")
@@ -419,14 +409,12 @@ func TestGoalIsCelebrated(t *testing.T) {
 		t.Fatalf("a goal should ring once, got %d", m.Bells())
 	}
 	scored := m.world.Tick
-	// the banner paints gold pixels the plain pitch doesn't have
 	gold := "255;210;63"
 	with := strings.Count(m.View(120, 40, nil, false), gold)
 	m.replayAt = -1
 	if without := strings.Count(m.View(120, 40, nil, false), gold); with <= without {
 		t.Fatalf("no banner: %d gold cells with, %d without", with, without)
 	}
-	// the replay is the build up, not the ball lying in the net
 	m.replayAt = scored + replayDelay
 	for m.frames == nil {
 		m.Tick()
@@ -469,7 +457,6 @@ func TestSettingsSurviveARestart(t *testing.T) {
 	if got.Lang != "es" || got.Home != 2 || got.Sound || got.Seed != 0 || got.Record != "" {
 		t.Fatalf("loaded %+v", got)
 	}
-	// a file somebody broke by hand is ignored, not obeyed
 	os.WriteFile(path, []byte(`{"home": 99, "away": 1, "lang": "es"}`), 0o644)
 	bad := DefaultOptions()
 	bad.Load(path)
@@ -493,7 +480,6 @@ func TestEveryScreenIsTranslated(t *testing.T) {
 			}
 		}
 	}
-	// every menu item and every string the code asks for has to be a key
 	for _, item := range menu {
 		if _, ok := text["es"][item]; !ok {
 			t.Errorf("menu item %q has no translation", item)

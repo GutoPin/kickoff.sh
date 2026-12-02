@@ -1,5 +1,3 @@
-// package league plays bots and cpu teams against each other, everybody
-// against everybody at home and away, and keeps the table.
 package league
 
 import (
@@ -17,7 +15,6 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// either a wasm file or one of the built in cpu levels
 type Entry struct {
 	Name  string
 	Path  string
@@ -28,16 +25,16 @@ type Row struct {
 	Name               string
 	Played, Won, Drawn int
 	Lost, For, Against int
-	Crashed            int // matches the bot did not finish
+	Crashed            int
 }
 
 func (r Row) Points() int { return 3*r.Won + r.Drawn }
 
 type Config struct {
-	Rounds  int // times each pair meets at each ground
+	Rounds  int
 	Minutes int
 	Seed    uint64
-	Save    string // directory for a replay of every match, "" for none
+	Save    string
 	Log     io.Writer
 }
 
@@ -45,7 +42,6 @@ type team interface {
 	Act(*sim.World, []sim.Action, ...int)
 }
 
-// cpu:hard is the built in cpu, anything else is a path to a bot
 func Parse(arg string) (Entry, error) {
 	if lv, ok := strings.CutPrefix(arg, "cpu:"); ok {
 		i := slices.Index(ai.Levels, lv)
@@ -60,7 +56,6 @@ func Parse(arg string) (Entry, error) {
 	return Entry{Name: strings.TrimSuffix(filepath.Base(arg), ".wasm"), Path: arg}, nil
 }
 
-// run the whole league and return the table, best first
 func Run(entries []Entry, c Config) ([]Row, error) {
 	if len(entries) < 2 {
 		return nil, fmt.Errorf("a league needs at least two teams")
@@ -166,7 +161,6 @@ func (c Config) match(entries []Entry, rows []Row, h, a, round int, seed uint64)
 	return rec.Save(filepath.Join(c.Save, name))
 }
 
-// team names come from file names and from cpu:level, keep them tame on disk
 func safe(name string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {

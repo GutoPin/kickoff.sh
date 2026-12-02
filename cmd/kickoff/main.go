@@ -1,4 +1,3 @@
-// command kickoff is arcade five a side football in the terminal.
 package main
 
 import (
@@ -25,7 +24,7 @@ import (
 
 const module = "github.com/GutoPin/kickoff.sh"
 
-// set by the release build
+// set by goreleaser
 var version = "dev"
 
 const usage = `kickoff is five a side football in the terminal.
@@ -52,7 +51,6 @@ Flags:
 "kickoff COMMAND -h" lists the flags of serve, league and sim.
 `
 
-// headless matches, cpu against cpu, to tune the ai with numbers
 func runSim(args []string) error {
 	fs := flag.NewFlagSet("sim", flag.ExitOnError)
 	n := fs.Int("matches", 100, "how many matches to play")
@@ -67,7 +65,7 @@ func runSim(args []string) error {
 	}
 
 	start := time.Now()
-	var wins [3]int // home, draw, away
+	var wins [3]int
 	var total [2]sim.Stats
 	var goals [2]int
 	for i := range *n {
@@ -103,7 +101,6 @@ func runSim(args []string) error {
 	return nil
 }
 
-// bots and cpu teams, everybody against everybody
 func runLeague(args []string) error {
 	fs := flag.NewFlagSet("league", flag.ExitOnError)
 	c := league.Config{Log: os.Stdout}
@@ -218,7 +215,6 @@ func main() {
 	run(app)
 }
 
-// what the menu was left on last time, and the file it is kept in
 func settings() (ui.Options, string) {
 	o := ui.DefaultOptions()
 	o.Lang = narrate.SystemLang()
@@ -231,8 +227,6 @@ func settings() (ui.Options, string) {
 	return o, path
 }
 
-// release builds have version set. go install records the module version,
-// and a local build gets one from git.
 func fullVersion() string {
 	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		return strings.TrimPrefix(info.Main.Version, "v")
@@ -240,8 +234,7 @@ func fullVersion() string {
 	return version
 }
 
-// go's proxy and checksum database can lag behind a fresh tag, so skip them
-// for this module only.
+// the proxy lags behind a fresh tag
 func update() error {
 	fmt.Println("kickoff", fullVersion())
 	cmd := exec.Command("go", "install", module+"/cmd/kickoff@latest")

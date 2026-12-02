@@ -2,8 +2,7 @@ package sim
 
 import "math"
 
-// every product goes through float64() so the compiler can't fuse it into an
-// fma, which would give different results on arm64 and break replays.
+// float64() blocks fma, it breaks replays on arm64
 
 type Vec struct{ X, Y float64 }
 
@@ -23,7 +22,6 @@ func (a Vec) Norm() Vec {
 	return a.Scale(1 / l)
 }
 
-// clamp the length to max
 func (a Vec) Limit(max float64) Vec {
 	if l := a.Len(); l > max {
 		return a.Scale(max / l)

@@ -1,5 +1,3 @@
-// package replay stores a match as its seed plus every action, which is
-// all the sim needs to play it again exactly.
 package replay
 
 import (
@@ -17,20 +15,19 @@ type Recording struct {
 	Format  int
 	Seed    uint64
 	Length  int
-	Names   [2]string      // home and away, empty for the default teams
-	Actions [][]sim.Action // one row per tick
+	Names   [2]string
+	Actions [][]sim.Action
 }
 
 func New(seed uint64, length int) *Recording {
 	return &Recording{Format: format, Seed: seed, Length: length}
 }
 
-// copies the row, callers reuse their slice
+// callers reuse the slice
 func (r *Recording) Add(acts []sim.Action) {
 	r.Actions = append(r.Actions, append([]sim.Action(nil), acts...))
 }
 
-// the match at kickoff, ready to be stepped through the actions
 func (r *Recording) World() *sim.World {
 	w := sim.NewMatch(r.Seed)
 	w.Length = r.Length

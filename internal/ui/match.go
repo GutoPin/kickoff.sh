@@ -1,4 +1,3 @@
-// package ui holds the bubble tea screens.
 package ui
 
 import (
@@ -21,15 +20,15 @@ import (
 const (
 	step = time.Second / sim.Hz
 
-	replayLen   = 150 // ticks shown again after a goal
-	replayDelay = 80  // ticks of celebration before the replay
-	replayTail  = 30  // ticks after the goal that make it into the replay
-	replaySlow  = 2   // real ticks per replayed tick
-	lineTicks   = 180 // how long a line of commentary stays up
-	overTicks   = 120 // pause on the final whistle before the result
-	holdTicks   = 110 // everybody waits in formation before a kickoff
-	goTicks     = 35  // the end of that wait, when it says go
-	waitTicks   = 180 // how long a human kicking off may take after that
+	replayLen   = 150
+	replayDelay = 80
+	replayTail  = 30
+	replaySlow  = 2
+	lineTicks   = 180
+	overTicks   = 120
+	holdTicks   = 110
+	goTicks     = 35
+	waitTicks   = 180
 )
 
 type Match struct {
@@ -40,37 +39,34 @@ type Match struct {
 	ctl   [2]*ai.Controller
 
 	rec      *replay.Recording
-	playback *replay.Recording // set when watching a saved match
+	playback *replay.Recording
 
-	// the last few seconds, for the goal replay
 	history  []*sim.World
 	replayAt int
-	clip     []*sim.World // cut soon after the goal, shown once the cheering ends
+	clip     []*sim.World
 	frames   []*sim.World
 	frame    int
 
 	line      string
 	lineUntil int
-	over      int // ticks since full time
-	hold      int // ticks left before the kickoff
-	wait      int // ticks a human has had to take it
-	kicker    int // team kicking off
-	anim      int // counts every tick, for what moves on its own
+	over      int
+	hold      int
+	wait      int
+	kicker    int
+	anim      int
 
-	online bool // several people share it, so nobody can pause it
+	online bool
 	paused bool
-	scorer int // team that scored last
-	bells  int // goals and whistles so far, for whoever rings the bell
+	scorer int
+	bells  int
 }
 
-// a seat is one human: a set of keys and the player they drive right now
 type Seat struct {
 	Team   int
 	Keys   input.State
 	player int
 }
 
-// local play: one human on the home team, unless it's a demo
 func NewMatch(o Options) *Match {
 	m := newMatch(o, ai.Normal, o.Level)
 	if o.Demo {
@@ -81,7 +77,6 @@ func NewMatch(o Options) *Match {
 	return m
 }
 
-// a match with no humans yet, the cpu on both sides at the given levels
 func newMatch(o Options, home, away ai.Level) *Match {
 	m := &Match{opts: o, theme: o.theme(), replayAt: -1}
 	length := minutes[o.Minutes] * 60 * sim.Hz
@@ -92,17 +87,14 @@ func newMatch(o Options, home, away ai.Level) *Match {
 	return m
 }
 
-// a match for humans on both sides: any gaps are filled by the cpu on normal
 func NewOnline(o Options) *Match {
 	m := newMatch(o, ai.Normal, ai.Normal)
 	m.online = true
 	return m
 }
 
-// counts the moments worth a sound. it only ever goes up.
 func (m *Match) Bells() int { return m.bells }
 
-// add a human to a team
 func (m *Match) Sit(team int) *Seat {
 	s := &Seat{Team: team, player: -1}
 	m.seats = append(m.seats, s)
@@ -110,18 +102,14 @@ func (m *Match) Sit(team int) *Seat {
 	return s
 }
 
-// a human left: the cpu takes the player back
 func (m *Match) Stand(s *Seat) {
 	m.seats = slices.DeleteFunc(m.seats, func(o *Seat) bool { return o == s })
 }
 
-// each seat drives the player with the ball or the free outfield player
-// nearest to it. the player a seat already has only goes to somebody clearly
-// closer, so control doesn't flicker.
+// sticky or control flickers
 func (m *Match) assign() [2][]int {
 	w := m.world
 	var taken [2][]int
-	// a seat never takes the player a team mate is driving
 	held := func(i int, by *Seat) bool {
 		for _, o := range m.seats {
 			if o != by && o.player == i {
@@ -156,7 +144,6 @@ func (m *Match) assign() [2][]int {
 	return taken
 }
 
-// show a saved match instead of playing a new one
 func NewPlayback(o Options, rec *replay.Recording) *Match {
 	m := &Match{opts: o, theme: o.theme(), replayAt: -1, playback: rec, world: rec.World()}
 	m.say(m.world.Events)
@@ -165,10 +152,8 @@ func NewPlayback(o Options, rec *replay.Recording) *Match {
 
 func (m *Match) watching() bool { return len(m.seats) == 0 }
 
-// the final whistle has had its moment
 func (m *Match) Done() bool { return m.over >= overTicks }
 
-// a key from one seat, nil for somebody who is only watching
 func (m *Match) Press(s *Seat, k string) {
 	if k == "p" && !m.online {
 		m.paused = !m.paused
@@ -177,14 +162,12 @@ func (m *Match) Press(s *Seat, k string) {
 		return
 	}
 	if m.frames != nil {
-		// any action key skips the replay
 		if k == "j" || k == "k" || k == "l" || k == "space" || k == "enter" {
 			m.endReplay()
 		}
 		return
 	}
-	// before the kickoff there is nothing to kick, but a direction that is
-	// held down has to count once play starts
+	// held directions count once play starts
 	if m.hold > 0 && m.hold <= goTicks && s != nil && s.Team == m.kicker {
 		m.hold = 0
 	}
@@ -196,7 +179,6 @@ func (m *Match) Press(s *Seat, k string) {
 	}
 }
 
-// what is left of the goal has been seen, so go straight to the kickoff
 func (m *Match) endReplay() {
 	m.frames = nil
 	for m.world.Phase == sim.Scored {
@@ -204,7 +186,6 @@ func (m *Match) endReplay() {
 	}
 }
 
-// one sixtieth of a second of either the match or the replay
 func (m *Match) Tick() {
 	m.anim++
 	if m.paused {
@@ -221,7 +202,7 @@ func (m *Match) Tick() {
 		return
 	}
 	if m.hold > 0 {
-		// nobody runs at the ball until the human whose kickoff it is moves
+		// rival waits for the human
 		if m.hold == 1 && m.wait < waitTicks && m.waiting() {
 			m.wait++
 			return
@@ -232,7 +213,6 @@ func (m *Match) Tick() {
 	m.advance()
 }
 
-// whether a human has the kickoff and is not holding a direction already
 func (m *Match) waiting() bool {
 	ours := false
 	for _, s := range m.seats {
@@ -246,7 +226,6 @@ func (m *Match) waiting() bool {
 	return ours
 }
 
-// one tick of the match itself
 func (m *Match) advance() {
 	w := m.world
 	var acts []sim.Action
@@ -279,7 +258,6 @@ func (m *Match) advance() {
 	}
 }
 
-// the world, for reading the score and the phase
 func (m *Match) World() *sim.World { return m.world }
 
 func (m *Match) say(events []sim.Event) {
@@ -315,7 +293,6 @@ func (m *Match) TeamName(team int) string {
 	return Teams[m.opts.Away].Name
 }
 
-// write the recording if the user asked for one
 func (m *Match) Save() error {
 	if m.opts.Record == "" || m.playback != nil {
 		return nil
@@ -331,7 +308,6 @@ var (
 	gold = bold.Foreground(lipgloss.Color("#ffd23f"))
 )
 
-// draw the match for one seat, or for a spectator when it is nil
 func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	w := m.world
 	tr := func(s string) string { return Tr(m.opts.Lang, s) }
@@ -367,7 +343,6 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	case m.online:
 		help = " wasd move · j pass · k shoot · l tackle · space sprint · esc leave"
 	}
-	// on a narrow screen the help loses items from the end, never the mode
 	help = tr(help)
 	for lipgloss.Width(help)+lipgloss.Width(mode)+2 > cols && strings.Contains(help, " · ") {
 		help = help[:strings.LastIndex(help, " · ")]
@@ -381,8 +356,6 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 			target = w.PassTarget(marked)
 		}
 	}
-	// a goal: the word across the pitch and the grass pulsing in the
-	// scorers' colour until the replay starts
 	theme, banner, shout, film := m.theme, "", "", ""
 	if left := m.replayAt - w.Tick; m.frames == nil && left > 0 && w.Phase == sim.Scored {
 		banner = tr("GOAL")
@@ -411,22 +384,20 @@ func (m *Match) View(cols, rows int, s *Seat, releases bool) string {
 	return top + "\n" + render.Pitch(shown, render.Fit(cols, rows-2), theme, view) + "\n" + bottom
 }
 
-// a name on a block of its team's colour
 func plate(c render.RGB, s string) string {
 	return bold.Foreground(bg).Background(lipgloss.Color(c.String())).Render(" " + s + " ")
 }
 
-// three pieces on one line: left, centred, right
 func bar(width int, left, mid, right string) string {
 	lw, mw, rw := lipgloss.Width(left), lipgloss.Width(mid), lipgloss.Width(right)
 	a := max((width-mw)/2-lw, 1)
 	b := max(width-lw-a-mw-rw, 1)
 	line := left + hud.Render(strings.Repeat(" ", a)) + mid + hud.Render(strings.Repeat(" ", b)) + right
-	// a narrow terminal would wrap the line and push the pitch down
+	// wrapping pushes the pitch down
 	return lipgloss.NewStyle().MaxWidth(width).Render(line)
 }
 
-// shift and caps lock are folded away so "D" still moves right
+// fold shift and caps lock
 func KeyName(k tea.Key) string {
 	return strings.ToLower(strings.TrimPrefix(k.String(), "shift+"))
 }

@@ -30,7 +30,6 @@ func TestMatchesHaveFootballInThem(t *testing.T) {
 func TestHardBeatsEasy(t *testing.T) {
 	var hard, easy int
 	for seed := uint64(1); seed <= 30; seed++ {
-		// swap sides so the kickoff doesn't favour anyone
 		w := Play(seed, Hard, Easy, sim.DefaultLength)
 		hard, easy = hard+w.Score[0], easy+w.Score[1]
 		w = Play(seed, Easy, Hard, sim.DefaultLength)
@@ -41,7 +40,6 @@ func TestHardBeatsEasy(t *testing.T) {
 	}
 }
 
-// one tick of a full match: both teams think, then the sim steps
 func BenchmarkTick(b *testing.B) {
 	w := sim.NewMatch(1)
 	w.Length = 1 << 30

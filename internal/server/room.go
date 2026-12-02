@@ -1,6 +1,3 @@
-// package server lets people play each other over ssh. every room runs its
-// own match here and players only send keys, so nobody can cheat by
-// changing their client: there is no client.
 package server
 
 import (
@@ -16,9 +13,9 @@ import (
 const (
 	maxRooms    = 64
 	maxSessions = 256
-	maxMembers  = 12 // players and spectators in one room
+	maxMembers  = 12
 	codeLen     = 4
-	Watching    = -1 // a member's team while spectating
+	Watching    = -1
 )
 
 var (
@@ -34,11 +31,10 @@ type Hub struct {
 
 func NewHub() *Hub { return &Hub{rooms: map[string]*Room{}} }
 
-// one connected person
 type Member struct {
 	Name string
-	Team int      // 0, 1 or Watching
-	Seat *ui.Seat // set while playing in a running match
+	Team int
+	Seat *ui.Seat
 
 	releases bool
 	room     *Room
@@ -46,18 +42,17 @@ type Member struct {
 
 type Room struct {
 	Code string
-	Size int // humans per team: 1 or 2
+	Size int
 
-	// guards everything below. sessions draw and send keys under it while
-	// the room's own goroutine steps the match.
+	// guards everything below
 	mu      sync.Mutex
 	members []*Member
-	match   *ui.Match // nil in the lobby
+	match   *ui.Match
 	opts    ui.Options
 	closed  bool
 }
 
-// letters that are hard to mix up when read out loud
+// no lookalikes
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 
 func newCode() string {
@@ -69,7 +64,6 @@ func newCode() string {
 	return string(b)
 }
 
-// open a room and put m in it
 func (h *Hub) Create(m *Member, size int) (*Room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -103,7 +97,7 @@ func (h *Hub) Join(m *Member, code string) (*Room, error) {
 	return r, nil
 }
 
-// take m out of its room. the last one out closes it. safe to call twice.
+// safe to call twice
 func (h *Hub) Leave(m *Member) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -126,11 +120,10 @@ func (h *Hub) Leave(m *Member) {
 	}
 }
 
-// callers hold r.mu, or own a room nobody else has seen yet
+// needs r.mu
 func (r *Room) add(m *Member) {
 	m.room, m.Team, m.Seat = r, Watching, nil
 	r.members = append(r.members, m)
-	// first come, first seated
 	for team := range 2 {
 		if m.Team == Watching && r.count(team) < r.Size && r.count(team) <= r.count(1-team) {
 			r.sit(m, team)
@@ -148,7 +141,6 @@ func (r *Room) count(team int) int {
 	return n
 }
 
-// move m to a team or to the stands. reports whether there was room.
 func (r *Room) sit(m *Member, team int) bool {
 	if team == m.Team {
 		return true
@@ -174,7 +166,6 @@ func (r *Room) seat(m *Member) {
 	}
 }
 
-// kick off with whoever is seated. empty shirts go to the cpu.
 func (r *Room) start() {
 	o := r.opts
 	o.Seed = 0
@@ -191,7 +182,6 @@ func (r *Room) start() {
 	}
 }
 
-// back to the lobby
 func (r *Room) stop() {
 	r.match = nil
 	for _, m := range r.members {
@@ -199,7 +189,6 @@ func (r *Room) stop() {
 	}
 }
 
-// the room's clock. it steps the match for everybody until the room closes.
 func (r *Room) run() {
 	t := time.NewTicker(time.Second / sim.Hz)
 	defer t.Stop()

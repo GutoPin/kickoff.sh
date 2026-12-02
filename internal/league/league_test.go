@@ -24,7 +24,6 @@ func TestLeagueTable(t *testing.T) {
 	}
 	var games, goalsFor, goalsAgainst int
 	for i, r := range rows {
-		// three teams, home and away, twice: eight matches each
 		if r.Played != 8 || r.Won+r.Drawn+r.Lost != 8 {
 			t.Fatalf("%s: %+v", r.Name, r)
 		}

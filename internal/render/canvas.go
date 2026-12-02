@@ -8,7 +8,6 @@ import (
 	"github.com/GutoPin/kickoff.sh/internal/sim"
 )
 
-// a grid of pixels, two to a character cell
 type canvas struct {
 	w, h int
 	px   []RGB
@@ -24,7 +23,6 @@ func (c canvas) rect(x0, y0, w, h int, col RGB) {
 	}
 }
 
-// mix a share of col into one pixel
 func (c canvas) blend(x, y int, col RGB, share float64) {
 	if x >= 0 && y >= 0 && x < c.w && y < c.h {
 		c.px[y*c.w+x] = lerp(c.px[y*c.w+x], col, share)
@@ -41,7 +39,6 @@ func (c canvas) square(x, y, size float64, col RGB) {
 	c.rect(int(math.Round(x-float64(n)/2)), int(math.Round(y-float64(n)/2)), n, n, col)
 }
 
-// head, shirt and legs, three pixels wide. u is screen pixels per pixel.
 func (c canvas) sprite(x, y float64, u int, p *sim.Player, shirt RGB, t Theme) {
 	x0, y0 := int(math.Round(x-1.5*float64(u))), int(math.Round(y-2*float64(u)))
 	dot := func(dx, dy, w int, col RGB) { c.rect(x0+dx*u, y0+dy*u, w*u, u, col) }
@@ -49,7 +46,6 @@ func (c canvas) sprite(x, y float64, u int, p *sim.Player, shirt RGB, t Theme) {
 		c.blend(x0+i, y0+4*u, RGB{}, 0.3)
 	}
 	if p.Sliding() {
-		// on the ground, feet first
 		if p.Facing.X < 0 {
 			dot(-1, 3, 1, t.Shorts)
 			dot(0, 3, 2, shirt)
@@ -65,11 +61,9 @@ func (c canvas) sprite(x, y float64, u int, p *sim.Player, shirt RGB, t Theme) {
 	dot(0, 1, 3, shirt)
 	dot(0, 2, 3, shirt)
 	if p.Role == sim.Keeper {
-		// gloves
 		dot(0, 2, 1, t.Ball)
 		dot(2, 2, 1, t.Ball)
 	}
-	// legs close every other step
 	if p.Vel.Len() > 0.08 && int(math.Floor((p.Pos.X+p.Pos.Y)/2))%2 == 0 {
 		dot(1, 3, 1, t.Shorts)
 		return
@@ -78,12 +72,11 @@ func (c canvas) sprite(x, y float64, u int, p *sim.Player, shirt RGB, t Theme) {
 	dot(2, 3, 1, t.Shorts)
 }
 
-// an arrow that starts gap pixels away from a point
 func (c canvas) pointer(x, y, gap float64, dir sim.Vec, col RGB) {
 	if dir.Len() == 0 {
 		return
 	}
-	// snapped to eight directions, anything between them is a mess of pixels
+	// snap to 8 directions
 	turn := math.Round(math.Atan2(dir.Y, dir.X)/(math.Pi/4)) * math.Pi / 4
 	dx, dy := int(math.Round(math.Cos(turn))), int(math.Round(math.Sin(turn)))
 	px := int(math.Floor(x + math.Cos(turn)*gap))
@@ -105,8 +98,6 @@ func (c canvas) pointer(x, y, gap float64, dir sim.Vec, col RGB) {
 	}
 }
 
-// Attract is the strip under the title: one player runs off with the ball
-// and another never quite catches him.
 func Attract(cols, rows, frame int, t Theme) []string {
 	c := newCanvas(cols, rows*2)
 	for y := range c.h {
@@ -131,7 +122,7 @@ func Attract(cols, rows, frame int, t Theme) []string {
 	return strings.Split(c.cells(), "\n")
 }
 
-// pack pixel pairs into ▀ cells, only writing a colour when it changes
+// colour only when it changes
 func (c canvas) cells() string {
 	var b strings.Builder
 	b.Grow(c.w * c.h * 4)

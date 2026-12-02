@@ -42,7 +42,6 @@ func TestGoalAndRestart(t *testing.T) {
 	if w.Phase != Playing || w.Ball.Pos != (Vec{W / 2, H / 2}) || w.Clock != clock {
 		t.Fatalf("bad restart: phase=%v ball=%v clock %d->%d", w.Phase, w.Ball.Pos, clock, w.Clock)
 	}
-	// the side that conceded kicks off, so its player is nearest the ball
 	if w.Players[1].Pos.Dist(w.Ball.Pos) > w.Players[0].Pos.Dist(w.Ball.Pos) {
 		t.Fatal("conceding team should kick off")
 	}
@@ -61,7 +60,6 @@ func TestWideShotBouncesOffTheWall(t *testing.T) {
 
 func TestPost(t *testing.T) {
 	w := New(1, []int{0})
-	// set the ball rolling by hand, a real shot would be pulled inside
 	w.Ball = Ball{Pos: Vec{80, H/2 - GoalHalf}, Vel: Vec{2, 0}, Owner: -1, Last: 0}
 	hit := false
 	for range 40 {

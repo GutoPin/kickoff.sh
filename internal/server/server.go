@@ -18,8 +18,6 @@ import (
 	"charm.land/wish/v2/bubbletea"
 )
 
-// serve runs the ssh server until it is interrupted. anyone who can reach
-// addr can play: there are no accounts.
 func Serve(addr, keyPath string) error {
 	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
 		return err
@@ -34,7 +32,7 @@ func Serve(addr, keyPath string) error {
 		wish.WithMiddleware(
 			bubbletea.Middleware(func(sess ssh.Session) (tea.Model, []tea.ProgramOption) {
 				s := newSession(hub, sess.User())
-				// a dropped connection has to free the seat too
+				// drops free the seat too
 				go func() {
 					<-sess.Context().Done()
 					hub.Leave(s.me)
@@ -42,7 +40,7 @@ func Serve(addr, keyPath string) error {
 				return s, bubbletea.MakeOptions(sess)
 			}),
 			activeterm.Middleware(),
-			// runs first: turn people away before giving them a program
+			// runs first
 			func(next ssh.Handler) ssh.Handler {
 				return func(sess ssh.Session) {
 					if open.Add(1) > maxSessions {

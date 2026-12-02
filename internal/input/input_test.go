@@ -16,7 +16,6 @@ func TestTapHoldsUntilRepeatsCouldStart(t *testing.T) {
 func TestRepeatsKeepItGoing(t *testing.T) {
 	var s State
 	s.Press("d", 0)
-	// os repeat starts at ~30 ticks then fires every 2
 	last := 30
 	for now := 30; now <= 200; now += 2 {
 		s.Press("d", now)
@@ -75,7 +74,6 @@ func TestActionKeyDoesNotStopTheRun(t *testing.T) {
 	for now := 30; now <= 100; now += 2 {
 		s.Press("d", now)
 	}
-	// space goes down: the terminal stops repeating d from here on
 	s.Press("space", 101)
 	if a := s.Action(101 + FirstHold - 1); a.Move.X != 1 {
 		t.Fatalf("should still be running, got %v", a.Move)
