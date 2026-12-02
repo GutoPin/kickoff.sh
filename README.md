@@ -18,20 +18,24 @@ The pitch is drawn with half blocks (`▀`), two pixels per character cell, and 
 
 ## Install
 
+With Go 1.26 or newer:
+
 ```sh
 go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 ```
 
-Requires Go 1.26 or newer. Without Go, the [releases page](https://github.com/GutoPin/kickoff.sh/releases) has binaries for Linux, macOS and Windows: unpack one and put `kickoff` on your `PATH`.
+Without Go, download the build for Linux, macOS or Windows from the [releases page](https://github.com/GutoPin/kickoff.sh/releases/latest), unpack it and put `kickoff` on your `PATH`. The builds are not signed, so macOS and Windows may warn about them or refuse to open them.
 
-Either way it needs a terminal with 24-bit colour. So far it has only been run on Linux, under WSL; the macOS and Windows binaries are built but untested.
+It needs a terminal with 24-bit colour, at least 40 columns by 18 rows.
+
+## Update
 
 ```sh
-kickoff --version   # version and the commit it was built from
-kickoff update      # install the latest main branch
+kickoff version   # which one you have
+kickoff update    # install the latest release
 ```
 
-`update` runs `go install` for you, so it needs Go and git on your `PATH`.
+`update` runs `go install` for you, so it needs Go and git. If you downloaded a build, download the new one instead.
 
 ## Play
 
@@ -49,6 +53,8 @@ kickoff
 | `p` | Pause |
 | `esc` | Back to the menu |
 
+`kickoff controls` prints these keys, and so does the menu.
+
 You always control the player with the ball, or the one nearest to it when the other team has it. Your keeper looks after himself until he is holding the ball. The yellow dot is over the player you control; while you have the ball, a yellow bar is over the team mate a pass would go to.
 
 The menu sets the level (easy, normal, hard), both shirts, the pitch, the length of the match, the language (English, Spanish or Portuguese) and whether goals ring the terminal bell. It remembers what you picked, in `kickoff/config.json` under your config directory.
@@ -57,6 +63,7 @@ The menu sets the level (easy, normal, hard), both shirts, the pitch, the length
 kickoff --level hard --lang es   # start the menu with these picked, and remember them
 kickoff --demo                   # cpu against cpu, until you leave
 kickoff --seed 3                 # the same kickoff and the same cpu mistakes every time
+kickoff help                     # every command and flag
 ```
 
 ## Replays
@@ -83,34 +90,7 @@ The match runs on the server and players only send keys, so there is no client t
 
 ## Write a bot
 
-A bot is a WebAssembly module that plays a whole team. Sixty times a second it is handed the state of the match and answers with what its five players do. Any language that compiles to WebAssembly works.
-
-The module exports two functions:
-
-| Export | What it does |
-| --- | --- |
-| `buffer() i32` | Returns the address of at least 256 bytes of its own memory |
-| `tick()` | Reads the state from the buffer and writes the actions over it |
-
-The buffer holds little endian 32-bit floats. Your team always attacks to the right; the away side gets the pitch turned round. The pitch is 100 by 56, with the goals at x=0 and x=100 between y=21 and y=35.
-
-| In | Meaning |
-| --- | --- |
-| 0, 1 | Ticks played, ticks in the match |
-| 2, 3 | Your goals, their goals |
-| 4 to 7 | Ball x, y and velocity x, y |
-| 8 | Who has the ball: -1 nobody, 0 to 4 yours, 5 to 9 theirs |
-| 10 to 49 | Ten players, four floats each (x, y, velocity x, y): yours first with the keeper in front, then theirs |
-
-| Out | Meaning |
-| --- | --- |
-| 0 to 14 | Five players, three floats each: move x, move y, buttons |
-
-Buttons add up: 1 pass, 2 shoot, 4 tackle, 8 sprint.
-
-A bot gets 32 MB of memory and 20 ms per tick, and has no files, no network and no clock. If it crashes or runs out of time it stops for the rest of the match and its players stand still.
-
-[`examples/bots/chaser`](examples/bots/chaser/main.go) is a small bot in Go to start from. Build it and put it in a league with the built in CPU:
+A bot is a WebAssembly module that plays a whole team: sixty times a second it reads the state of the match and answers with what its five players do. [`examples/bots`](examples/bots) has the format and a small bot in Go to start from. Build that one from a clone of the repo and put it in a league with the CPU:
 
 ```sh
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o chaser.wasm ./examples/bots/chaser
@@ -118,19 +98,6 @@ kickoff league --save replays chaser.wasm cpu:easy cpu:normal cpu:hard
 ```
 
 ```
-chaser 1 - 5 cpu:easy
-chaser 0 - 5 cpu:normal
-chaser 1 - 10 cpu:hard
-cpu:easy 7 - 0 chaser
-cpu:easy 0 - 1 cpu:normal
-cpu:easy 0 - 3 cpu:hard
-cpu:normal 4 - 0 chaser
-cpu:normal 2 - 2 cpu:easy
-cpu:normal 0 - 3 cpu:hard
-cpu:hard 13 - 0 chaser
-cpu:hard 3 - 1 cpu:easy
-cpu:hard 3 - 1 cpu:normal
-
            team  P  W  D  L  GF  GA  Pts
   1    cpu:hard  6  6  0  0  35   3   18
   2  cpu:normal  6  3  1  2  13   8   10
@@ -138,7 +105,7 @@ cpu:hard 3 - 1 cpu:normal
   4      chaser  6  0  0  6   2  44    0
 ```
 
-Every team plays every other at home and away. `--save` keeps a replay of each match, to watch with `kickoff replay replays/1-chaser-v-cpu-hard.kickoff`. The league runs on your machine; there is no hosted one.
+Every team plays every other at home and away, and `--save` keeps a replay of each match. The example bot loses them all, so there is room to improve on it. The league runs on your machine; there is no hosted one.
 
 ## Tuning the CPU with numbers
 
@@ -189,6 +156,7 @@ go test ./internal/ai ./internal/render -run xxx -bench . -benchmem
 ## Notes
 
 - Without key release events a single tap moves the player for about half a second, because the game has to wait out the keyboard's repeat delay before it can tell a tap from a hold. Diagonals are unreliable in that mode too: terminals only repeat the last key pressed. The bottom right corner of the match says `keys: release` or `keys: repeat` so you know which one you got.
+- So far the game itself has only been run on Linux, under WSL. On macOS and Windows the tests run on every push, but the game has not been tried there.
 - It is arcade football. There are no fouls, offsides, throw-ins or corners; the ball bounces off the walls.
 - A shot heading roughly for the goal is pulled inside the posts, since eight directions are not enough to aim with. The keeper still saves most of them.
 - Sprint is a one second burst with a three second rest, not a held key, for the same keyboard reason.
