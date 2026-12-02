@@ -26,7 +26,13 @@ go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 
 Without Go, download the build for Linux, macOS or Windows from the [releases page](https://github.com/GutoPin/kickoff.sh/releases/latest), unpack it and put `kickoff` on your `PATH`. The builds are not signed, so macOS and Windows may warn about them or refuse to open them.
 
-Windows 11 with Smart App Control on refuses them outright. There, install it inside [WSL](https://learn.microsoft.com/windows/wsl/install) and start it from PowerShell or cmd in Windows Terminal:
+### On Windows, without a command line
+
+1. Download [kickoff_windows_amd64.zip](https://github.com/GutoPin/kickoff.sh/releases/latest/download/kickoff_windows_amd64.zip).
+2. Right click it, "Extract All", and double click `kickoff.exe`.
+3. If a blue window says Windows protected your PC, choose "More info" and then "Run anyway". It shows up because the file is not signed.
+
+Windows 11 with Smart App Control on refuses it outright. There, install it inside [WSL](https://learn.microsoft.com/windows/wsl/install) and start it from PowerShell or cmd in Windows Terminal:
 
 ```sh
 wsl ~/go/bin/kickoff
