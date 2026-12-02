@@ -241,7 +241,7 @@ func (s *session) View() tea.View {
 func (s *session) lobbyLines() []string {
 	lines := []string{
 		"",
-		ui.Dim("hello " + s.me.Name + ", play someone over ssh"),
+		ui.Dim("hello " + s.me.Name + ", play over ssh"),
 		"",
 	}
 	for i, item := range lobby {

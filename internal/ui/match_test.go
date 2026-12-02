@@ -336,6 +336,39 @@ func TestKickoffWaitsInFormation(t *testing.T) {
 	}
 }
 
+func TestHeldDirectionTakesTheKickoff(t *testing.T) {
+	m := NewMatch(DefaultOptions())
+	m.seats[0].Keys.UseReleases()
+	m.Press(m.seats[0], "d")
+	for range holdTicks + 1 {
+		m.Tick()
+	}
+	if m.world.Tick == 0 {
+		t.Fatal("d was held down all along and the match did not start")
+	}
+}
+
+func TestResultFits(t *testing.T) {
+	for _, lang := range []string{"en", "es", "pt"} {
+		o := DefaultOptions()
+		o.Lang = lang
+		m := NewMatch(o)
+		m.world.Score = [2]int{12, 10}
+		for _, size := range [][2]int{{40, 18}, {80, 24}} {
+			help := []string{"", Dim("enter back to the room · esc leave")}
+			out := strings.Split(Blocks(size[0], size[1], append(m.Result(size[0]), help)...), "\n")
+			if len(out) != size[1] {
+				t.Errorf("%s at %v: %d lines", lang, size, len(out))
+			}
+			for _, l := range out {
+				if w := lipgloss.Width(l); w != size[0] {
+					t.Errorf("%s at %v: %d wide: %q", lang, size, w, l)
+				}
+			}
+		}
+	}
+}
+
 func TestBannersCanBeWritten(t *testing.T) {
 	for _, lang := range []string{"en", "es", "pt"} {
 		for _, s := range []string{"GOAL", "REPLAY", "READY", "GO!", "PAUSED", "FULL TIME", "NICE!"} {

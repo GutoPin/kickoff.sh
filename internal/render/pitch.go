@@ -130,8 +130,11 @@ func Pitch(w *sim.World, f Frame, t Theme, v View) string {
 		p := &w.Players[v.Player]
 		x, y := f.toPixel(p.Pos)
 		c.pointer(x, y, 2.8*f.scale+1, p.Facing, t.Marker)
-		c.rect(int(x)-1, int(y)-2-3*f.unit(), 3, 1, t.Marker)
-		c.rect(int(x), int(y)-1-3*f.unit(), 1, 1, t.Marker)
+		// straight up, the arrow is over his head already
+		if p.Facing.Norm().Y > -0.9 {
+			c.rect(int(x)-1, int(y)-2-3*f.unit(), 3, 1, t.Marker)
+			c.rect(int(x), int(y)-1-3*f.unit(), 1, 1, t.Marker)
+		}
 	}
 	if v.Target >= 0 {
 		x, y := f.toPixel(w.Players[v.Target].Pos)

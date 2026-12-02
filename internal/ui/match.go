@@ -222,7 +222,7 @@ func (m *Match) Tick() {
 	}
 	if m.hold > 0 {
 		// nobody runs at the ball until the human whose kickoff it is moves
-		if m.hold == 1 && m.wait < waitTicks && slices.ContainsFunc(m.seats, func(s *Seat) bool { return s.Team == m.kicker }) {
+		if m.hold == 1 && m.wait < waitTicks && m.waiting() {
 			m.wait++
 			return
 		}
@@ -230,6 +230,20 @@ func (m *Match) Tick() {
 		return
 	}
 	m.advance()
+}
+
+// whether a human has the kickoff and is not holding a direction already
+func (m *Match) waiting() bool {
+	ours := false
+	for _, s := range m.seats {
+		if s.Team == m.kicker {
+			ours = true
+			if s.Keys.Releases() && s.Keys.Action(m.world.Tick).Move.Len() > 0 {
+				return false
+			}
+		}
+	}
+	return ours
 }
 
 // one tick of the match itself
