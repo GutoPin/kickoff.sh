@@ -18,27 +18,50 @@ The pitch is drawn with half blocks (`▀`), two pixels per character cell, and 
 
 ## Install
 
-With Go 1.26 or newer:
+### With Go
+
+Go 1.26 or newer, on any system:
 
 ```sh
 go install github.com/GutoPin/kickoff.sh/cmd/kickoff@latest
 ```
 
-Without Go, download the build for Linux, macOS or Windows from the [releases page](https://github.com/GutoPin/kickoff.sh/releases/latest), unpack it and put `kickoff` on your `PATH`. The builds are not signed, so macOS and Windows may warn about them or refuse to open them.
+It lands in `~/go/bin`. If your shell can't find `kickoff`, add that folder to your `PATH`.
 
-### On Windows, without a command line
+### macOS and Linux
+
+Without Go, this downloads the latest build for your machine into the current folder:
+
+```sh
+curl -fsSL "https://github.com/GutoPin/kickoff.sh/releases/latest/download/kickoff_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz kickoff
+./kickoff
+```
+
+To start it with `kickoff` from any folder:
+
+```sh
+sudo mkdir -p /usr/local/bin && sudo mv kickoff /usr/local/bin/
+```
+
+The builds are not signed. If you download one with a browser, macOS may refuse to open it: go to System Settings, Privacy & Security, and choose "Open Anyway".
+
+### Windows
 
 1. Download [kickoff_windows_amd64.zip](https://github.com/GutoPin/kickoff.sh/releases/latest/download/kickoff_windows_amd64.zip).
 2. Right click it, "Extract All", and double click `kickoff.exe`.
 3. If a blue window says Windows protected your PC, choose "More info" and then "Run anyway". It shows up because the file is not signed.
 
-Windows 11 with Smart App Control on refuses it outright. There, install it inside [WSL](https://learn.microsoft.com/windows/wsl/install) and start it from PowerShell or cmd in Windows Terminal:
+Windows 11 with Smart App Control on refuses it outright. There, install the Linux build inside [WSL](https://learn.microsoft.com/windows/wsl/install) with the commands above, move it to `/usr/local/bin`, and start it from PowerShell or cmd:
 
 ```sh
-wsl ~/go/bin/kickoff
+wsl kickoff
 ```
 
-It needs a terminal with 24-bit colour, at least 40 columns by 18 rows.
+The [releases page](https://github.com/GutoPin/kickoff.sh/releases/latest) has all the builds, ARM ones included.
+
+### Terminal
+
+At least 40 columns by 18 rows. It looks best in 24-bit colour; where the terminal doesn't have it, the game uses 256 colours.
 
 ## Update
 
@@ -47,7 +70,7 @@ kickoff version   # which one you have
 kickoff update    # install the latest release
 ```
 
-`update` runs `go install` for you, so it needs Go and git. If you downloaded a build, download the new one instead.
+`update` runs `go install` for you, so it needs Go and git. If you downloaded a build, install it again the same way.
 
 ## Play
 
